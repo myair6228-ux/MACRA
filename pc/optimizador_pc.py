@@ -1,0 +1,1684 @@
+# -*- coding: utf-8 -*-
+"""
+optimizador_pc.py - Modulo MACRA para PC (Windows y macOS)
+- Lista apps instaladas con tamano, fecha y editor; desinstala las que ya no usas.
+- Lista programas de inicio y permite desactivarlos (con respaldo para restaurar).
+- Estado del sistema (CPU, RAM, disco, procesos que mas consumen).
+- Limpieza segura: temporales viejos y papelera.
+- Panel grafico (Tkinter) y modo consola.
+
+Uso consola:
+  python optimizador_pc.py estado
+  python optimizador_pc.py apps [--grandes 20]
+  python optimizador_pc.py candidatas
+  python optimizador_pc.py inicio
+  python optimizador_pc.py desinstalar "Nombre exacto o parte"
+  python optimizador_pc.py limpiar [--dias 3] [--sin-papelera]
+  python optimizador_pc.py panel
+"""
+
+import os
+import re
+import sys
+import json
+import time
+import shutil
+import ctypes
+import platform
+import subprocess
+from datetime import datetime, timedelta
+from pathlib import Path
+
+if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+    BASE = Path(sys.executable).resolve().parent
+elif os.name == "nt":
+    BASE = Path("C:/MACRA")
+else:
+    BASE = Path.home() / "MACRA"
+CARPETA_RESPALDOS = BASE / "respaldos_pc"
+EXT_IMG_IGNORADAS = {".ico"}
+
+
+def _log(msg):
+    try:
+        print(msg, flush=True)
+    except Exception:
+        try:
+            print(msg.encode("ascii", "replace").decode("ascii"), flush=True)
+        except Exception:
+            pass
+
+
+def _ahora():
+    return datetime.now()
+
+
+def _fmt_mb(mb):
+    mb = float(mb or 0)
+    if mb >= 1024:
+        return f"{mb / 1024.0:.2f} GB"
+    return f"{mb:.1f} MB"
+
+
+# ==============================================================================
+# WINDOWS: apps instaladas (registro Uninstall)
+# ==============================================================================
+
+def _leer_valor(key, nombre):
+    try:
+        import winreg
+        with winreg.OpenKey(key, "", 0, winreg.KEY_READ) as k:
+            v, t = winreg.QueryValueEx(k, nombre)
+            if isinstance(v, bytes):
+                # REG_SZ con bytes nulos
+                try:
+                    return v.decode("utf-8", "replace").strip("\x00 ")
+                except Exception:
+                    return ""
+            return v
+    except Exception:
+        return None
+
+
+def _listar_registro_uninstall():
+    import winreg
+    rutas = [
+        (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
+        (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"),
+        (winreg.HKEY_CURRENT_USER, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
+    ]
+    out = []
+    for hive, ruta in rutas:
+        try:
+            with winreg.OpenKey(hive, ruta, 0, winreg.KEY_READ) as base:
+                i = 0
+                while True:
+                    try:
+                        sub = winreg.EnumKey(base, i)
+                        i += 1
+                    except OSError:
+                        break
+                    try:
+                        with winreg.OpenKey(base, sub, 0, winreg.KEY_READ) as k:
+                            nombre = _leer_valor(k, "DisplayName")
+                            if not nombre:
+                                continue
+                            if str(_leer_valor(k, "SystemComponent") or "0") == "1":
+                                continue
+                            if _leer_valor(k, "ParentKeyName"):
+                                continue
+                            if str(_leer_valor(k, "ReleaseType") or "").lower() in (
+                                "update", "hotfix", "security update", "update rollup"
+                            ):
+                                continue
+                            if str(_leer_valor(k, "NoRemove") or "0").lower() == "yes":
+                                continue
+                            kb = _leer_valor(k, "EstimatedSize") or 0
+                            try:
+                                mb = round(float(kb) / 1024.0, 1)
+                            except Exception:
+                                mb = 0.0
+                            fecha = str(_leer_valor(k, "InstallDate") or "")
+                            if re.match(r"^\d{8}$", fecha):
+                                fecha_txt = f"{fecha[0:4]}-{fecha[4:6]}-{fecha[6:8]}"
+                            else:
+                                fecha_txt = ""
+                            out.append({
+                                "nombre": str(nombre).strip(),
+                                "version": str(_leer_valor(k, "DisplayVersion") or "").strip(),
+                                "editor": str(_leer_valor(k, "Publisher") or "").strip(),
+                                "fecha": fecha_txt,
+                                "tamano_mb": mb,
+                                "ubicacion": str(_leer_valor(k, "InstallLocation") or "").strip(),
+                                "uninstall": str(_leer_valor(k, "UninstallString") or "").strip(),
+                                "quiet": str(_leer_valor(k, "QuietUninstallString") or "").strip(),
+                                "origen": "registro",
+                            })
+                    except Exception:
+                        continue
+        except Exception:
+            continue
+    # quitar duplicados por nombre (preferir el que tenga uninstall)
+    uniq = {}
+    for p in out:
+        k = p["nombre"].lower()
+        if k not in uniq or (not uniq[k]["uninstall"] and p["uninstall"]):
+            uniq[k] = p
+    return list(uniq.values())
+
+
+def listar_apps_windows():
+    apps = _listar_registro_uninstall()
+    apps.sort(key=lambda a: (-float(a.get("tamano_mb") or 0), a["nombre"].lower()))
+    return apps
+
+
+# ==============================================================================
+# macOS: apps
+# ==============================================================================
+
+def listar_apps_mac():
+    out = []
+    dirs = [Path("/Applications"), Path.home() / "Applications"]
+    for d in dirs:
+        if not d.exists():
+            continue
+        for p in sorted(d.glob("*.app")):
+            mb = 0.0
+            try:
+                du = subprocess.run(["du", "-sk", str(p)], capture_output=True, text=True, timeout=30)
+                mb = round(float(du.stdout.split()[0]) / 1024.0, 1)
+            except Exception:
+                pass
+            fecha = ""
+            try:
+                fecha = datetime.fromtimestamp(p.stat().st_mtime).strftime("%Y-%m-%d")
+            except Exception:
+                pass
+            out.append({
+                "nombre": p.stem, "version": "", "editor": "", "fecha": fecha,
+                "tamano_mb": mb, "ubicacion": str(p), "uninstall": "", "quiet": "",
+                "origen": "app",
+            })
+    out.sort(key=lambda a: (-float(a.get("tamano_mb") or 0), a["nombre"].lower()))
+    return out
+
+
+def listar_apps():
+    if os.name == "nt":
+        return listar_apps_windows()
+    if sys.platform == "darwin":
+        return listar_apps_mac()
+    return []
+
+
+def candidatas_a_quitar(umbral_dias=180, min_mb=100):
+    """Apps candidatas a revisar: grandes o instaladas hace mucho. NO desinstala nada."""
+    apps = listar_apps()
+    hoy = _ahora()
+    res = []
+    for a in apps:
+        mb = float(a.get("tamano_mb") or 0)
+        viejo = False
+        if a.get("fecha"):
+            try:
+                d = datetime.strptime(a["fecha"][:10], "%Y-%m-%d")
+                viejo = (hoy - d).days >= umbral_dias
+            except Exception:
+                viejo = False
+        if mb >= min_mb or viejo:
+            a = dict(a)
+            a["motivo"] = []
+            if mb >= min_mb:
+                a["motivo"].append(f"ocupa {_fmt_mb(mb)}")
+            if viejo:
+                a["motivo"].append(f"instalada hace +{umbral_dias} dias")
+            a["motivo"] = ", ".join(a["motivo"])
+            res.append(a)
+    # ordenar: primero las mas grandes
+    res.sort(key=lambda a: (-float(a.get("tamano_mb") or 0), a["nombre"].lower()))
+    return res
+
+
+# ==============================================================================
+# Inicio (arranque automatico)
+# ==============================================================================
+
+def _fecha_ok_para_nombre():
+    return time.strftime("%Y%m%d_%H%M%S")
+
+
+def listar_inicio_windows():
+    import winreg
+    out = []
+    claves = [
+        (winreg.HKEY_CURRENT_USER, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", "HKCU Run"),
+        (winreg.HKEY_CURRENT_USER, r"SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce", "HKCU RunOnce"),
+        (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", "HKLM Run"),
+        (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce", "HKLM RunOnce"),
+    ]
+    for hive, ruta, etiqueta in claves:
+        try:
+            with winreg.OpenKey(hive, ruta, 0, winreg.KEY_READ) as k:
+                i = 0
+                while True:
+                    try:
+                        nombre, valor, _t = winreg.EnumValue(k, i)
+                        i += 1
+                    except OSError:
+                        break
+                    out.append({
+                        "nombre": nombre, "comando": str(valor),
+                        "origen": etiqueta,
+                        "hive": "HKCU" if hive == winreg.HKEY_CURRENT_USER else "HKLM",
+                        "ruta": ruta, "tipo": "registro",
+                    })
+        except Exception:
+            continue
+    # carpetas de inicio
+    carpetas = [
+        (Path(os.environ.get("APPDATA", "")) / r"Microsoft\Windows\Start Menu\Programs\Startup", "Inicio usuario"),
+        (Path(os.environ.get("ProgramData", r"C:\ProgramData")) / r"Microsoft\Windows\Start Menu\Programs\Startup", "Inicio todos"),
+    ]
+    for c, etiqueta in carpetas:
+        try:
+            if c.exists():
+                for p in sorted(c.iterdir()):
+                    if p.is_file() and p.suffix.lower() in (".lnk", ".exe", ".bat", ".cmd", ".vbs", ".url"):
+                        out.append({
+                            "nombre": p.stem, "comando": str(p), "origen": etiqueta,
+                            "hive": "CARPETA", "ruta": str(c), "tipo": "carpeta", "archivo": str(p),
+                        })
+        except Exception:
+            continue
+    return out
+
+
+def listar_inicio():
+    if os.name == "nt":
+        return listar_inicio_windows()
+    if sys.platform == "darwin":
+        # macOS: elementos de inicio via osascript
+        try:
+            r = subprocess.run(
+                ["osascript", "-e", 'tell application "System Events" to get the name of every login item'],
+                capture_output=True, text=True, timeout=20,
+            )
+            txt = (r.stdout or "").strip()
+            return [{"nombre": n.strip(), "comando": "(elemento de inicio de macOS)",
+                     "origen": "Login Items", "hive": "MAC", "ruta": "", "tipo": "mac"} for n in txt.split(",") if n.strip()]
+        except Exception:
+            return []
+    return []
+
+
+def desactivar_inicio_windows(item):
+    """Guarda respaldo del valor y lo quita del arranque. Devuelve (ok, msg)."""
+    import winreg
+    CARPETA_RESPALDOS.mkdir(parents=True, exist_ok=True)
+    respaldo = CARPETA_RESPALDOS / f"inicio_{_fecha_ok_para_nombre()}.json"
+    datos = {"item": item, "fecha": _ahora().isoformat()}
+    if item.get("tipo") == "registro":
+        hive = winreg.HKEY_CURRENT_USER if item.get("hive") == "HKCU" else winreg.HKEY_LOCAL_MACHINE
+        try:
+            with winreg.OpenKey(hive, item["ruta"], 0, winreg.KEY_SET_VALUE | winreg.KEY_READ) as k:
+                valor, tipo = winreg.QueryValueEx(k, item["nombre"])
+                datos["valor"] = valor
+                datos["tipo_valor"] = tipo
+                json.dump(datos, open(respaldo, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+                winreg.DeleteValue(k, item["nombre"])
+            return True, f"Inicio desactivado: {item['nombre']} (respaldo en {respaldo.name})"
+        except PermissionError:
+            return False, f"Sin permisos para desactivar '{item['nombre']}' (requiere ejecutar como administrador)"
+        except Exception as e:
+            return False, f"No se pudo desactivar '{item['nombre']}': {e}"
+    elif item.get("tipo") == "carpeta":
+        try:
+            origen = Path(item["archivo"])
+            respaldo_dir = CARPETA_RESPALDOS / "inicio_carpetas"
+            respaldo_dir.mkdir(parents=True, exist_ok=True)
+            json.dump(datos, open(respaldo, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+            shutil.move(str(origen), str(respaldo_dir / origen.name))
+            return True, f"Inicio desactivado: {item['nombre']} (movido a respaldo)"
+        except Exception as e:
+            return False, f"No se pudo desactivar '{item['nombre']}': {e}"
+    return False, "Tipo de inicio no soportado para desactivar automaticamente."
+
+
+def restaurar_inicio_windows():
+    """Restaura todos los respaldos de inicio guardados por MACRA."""
+    import winreg
+    restaurados = []
+    if not CARPETA_RESPALDOS.exists():
+        return restaurados
+    for respaldo in sorted(CARPETA_RESPALDOS.glob("inicio_*.json")):
+        try:
+            datos = json.load(open(respaldo, encoding="utf-8"))
+            item = datos.get("item", {})
+            if item.get("tipo") == "registro" and "valor" in datos:
+                hive = winreg.HKEY_CURRENT_USER if item.get("hive") == "HKCU" else winreg.HKEY_LOCAL_MACHINE
+                with winreg.OpenKey(hive, item["ruta"], 0, winreg.KEY_SET_VALUE) as k:
+                    winreg.SetValueEx(k, item["nombre"], 0, datos.get("tipo_valor", 1), datos["valor"])
+                restaurados.append(item["nombre"])
+                respaldo.unlink(missing_ok=True)
+            elif item.get("tipo") == "carpeta":
+                origen = CARPETA_RESPALDOS / "inicio_carpetas" / Path(item["archivo"]).name
+                if origen.exists():
+                    shutil.move(str(origen), str(item["archivo"]))
+                    restaurados.append(item["nombre"])
+                    respaldo.unlink(missing_ok=True)
+        except Exception:
+            continue
+    return restaurados
+
+
+# ==============================================================================
+# Estado del sistema y procesos
+# ==============================================================================
+
+PROCESOS_PROTEGIDOS = {
+    "system", "system idle process", "registry", "memory compression", "smss.exe", "csrss.exe",
+    "wininit.exe", "winlogon.exe", "services.exe", "lsass.exe", "svchost.exe", "fontdrvhost.exe",
+    "dwm.exe", "explorer.exe", "spoolsv.exe", "audiodg.exe", "conhost.exe", "ctfmon.exe",
+    "sihost.exe", "taskhostw.exe", "startmenuexperiencehost.exe", "searchhost.exe",
+    "shellexperiencehost.exe", "textinputhost.exe", "applicationframehost.exe",
+}
+
+
+def estado_sistema():
+    est = {"cpu_pct": None, "ram_total_gb": None, "ram_usada_gb": None, "ram_pct": None,
+           "disco_total_gb": None, "disco_libre_gb": None, "disco_usado_pct": None,
+           "uptime_h": None, "num_procesos": None}
+    try:
+        import psutil
+        est["cpu_pct"] = psutil.cpu_percent(interval=0.4)
+        vm = psutil.virtual_memory()
+        est["ram_total_gb"] = round(vm.total / 1073741824.0, 1)
+        est["ram_usada_gb"] = round(vm.used / 1073741824.0, 1)
+        est["ram_pct"] = vm.percent
+        est["num_procesos"] = len(psutil.pids())
+        est["uptime_h"] = round((time.time() - psutil.boot_time()) / 3600.0, 1)
+    except Exception:
+        pass
+    try:
+        raiz = "C:\\" if os.name == "nt" else "/"
+        du = shutil.disk_usage(raiz)
+        est["disco_total_gb"] = round(du.total / 1073741824.0, 1)
+        est["disco_libre_gb"] = round(du.free / 1073741824.0, 1)
+        est["disco_usado_pct"] = round(100.0 * du.used / max(1, du.total), 1)
+    except Exception:
+        pass
+    return est
+
+
+def procesos_pesados(limite=15):
+    out = []
+    try:
+        import psutil
+        for p in psutil.process_iter(["pid", "name", "memory_info", "cpu_percent", "username"]):
+            try:
+                mi = p.info
+                if not mi.get("name"):
+                    continue
+                mb = round((mi["memory_info"].rss if mi.get("memory_info") else 0) / 1048576.0, 1)
+                out.append({"pid": mi["pid"], "nombre": mi["name"], "ram_mb": mb,
+                            "cpu_pct": mi.get("cpu_percent") or 0.0})
+            except Exception:
+                continue
+        out.sort(key=lambda x: -x["ram_mb"])
+    except Exception:
+        pass
+    return out[:limite]
+
+
+def cerrar_proceso(pid, forzar=False):
+    nombre = ""
+    try:
+        import psutil
+        p = psutil.Process(int(pid))
+        nombre = p.name()
+        if nombre.lower() in PROCESOS_PROTEGIDOS:
+            return False, f"'{nombre}' es un proceso del sistema protegido; no lo cierro."
+        if forzar:
+            p.kill()
+        else:
+            p.terminate()
+        try:
+            p.wait(timeout=3)
+        except Exception:
+            pass
+        return True, f"Proceso cerrado: {nombre} (PID {pid})"
+    except Exception as e:
+        return False, f"No se pudo cerrar el proceso {pid}: {e}"
+
+
+# ==============================================================================
+# BOOSTER: PC + Android por USB (ADB)
+# ==============================================================================
+
+def _run_silencioso(cmd, timeout=40):
+    kw = {}
+    if os.name == "nt":
+        kw["creationflags"] = 0x08000000  # CREATE_NO_WINDOW
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=timeout, **kw)
+        return r.returncode, (r.stdout or "") + (("\n" + r.stderr) if r.stderr else "")
+    except Exception as e:
+        return 1, str(e)
+
+
+def _plan_energia_actual():
+    rc, out = _run_silencioso(["powercfg", "/getactivescheme"])
+    m = re.search(r"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})", out or "")
+    return m.group(1) if m else None
+
+
+def boost_pc():
+    """Boost de PC: plan de energia de alto rendimiento + recortar RAM de procesos no esenciales."""
+    res = {"ok": False, "plan_anterior": None, "plan_alto": False, "procesos_recortados": 0, "msg": ""}
+    if os.name != "nt":
+        res["msg"] = "El boost de PC solo esta disponible en Windows."
+        return res
+    try:
+        CARPETA_RESPALDOS.mkdir(parents=True, exist_ok=True)
+        prev = _plan_energia_actual()
+        res["plan_anterior"] = prev
+        if prev:
+            (CARPETA_RESPALDOS / "plan_energia.txt").write_text(prev, encoding="utf-8")
+        rc, out = _run_silencioso(["powercfg", "/setactive", "SCHEME_MIN"])
+        res["plan_alto"] = (rc == 0)
+    except Exception as e:
+        res["msg"] += f" plan: {e}"
+    recortados = 0
+    try:
+        import psutil
+        PROCESS_QUERY_INFORMATION = 0x0400
+        PROCESS_SET_QUOTA = 0x0100
+        k32 = ctypes.windll.kernel32
+        psapi = ctypes.windll.psapi
+        for p in psutil.process_iter(["pid", "name", "memory_info"]):
+            try:
+                nom = (p.info.get("name") or "").lower()
+                if nom in PROCESOS_PROTEGIDOS:
+                    continue
+                mi = p.info.get("memory_info")
+                if not mi or mi.rss < 80 * 1048576:
+                    continue
+                h = k32.OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_SET_QUOTA, False, int(p.info["pid"]))
+                if h:
+                    try:
+                        if psapi.EmptyWorkingSet(h):
+                            recortados += 1
+                    finally:
+                        k32.CloseHandle(h)
+            except Exception:
+                continue
+    except Exception:
+        pass
+    res["procesos_recortados"] = recortados
+    res["ok"] = bool(res["plan_alto"])
+    res["msg"] = ("Plan de energia: alto rendimiento activado." if res["plan_alto"] else
+                  "No se pudo cambiar el plan de energia (prueba como administrador).") + \
+                 f" Procesos con RAM recortada: {recortados}."
+    return res
+
+
+def restaurar_plan_energia_pc():
+    if os.name != "nt":
+        return False, "Solo Windows."
+    f = CARPETA_RESPALDOS / "plan_energia.txt"
+    if not f.exists():
+        return False, "No hay plan de energia guardado."
+    guid = f.read_text(encoding="utf-8").strip()
+    rc, out = _run_silencioso(["powercfg", "/setactive", guid])
+    if rc == 0:
+        return True, "Plan de energia restaurado."
+    return False, "No se pudo restaurar: " + (out or "")[:150]
+
+
+def _adb_exe():
+    cands = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        cands.append(os.path.join(meipass, "adb.exe" if os.name == "nt" else "adb"))
+    w = shutil.which("adb")
+    if w:
+        cands.append(w)
+    for base in (os.environ.get("ANDROID_HOME"), os.environ.get("ANDROID_SDK_ROOT")):
+        if base:
+            cands.append(os.path.join(base, "platform-tools", "adb.exe" if os.name == "nt" else "adb"))
+    cands.append(r"C:\MACRA\tools\android-sdk\platform-tools\adb.exe")
+    cands.append(str(Path.home() / "AppData/Local/Android/Sdk/platform-tools/adb.exe"))
+    for c in cands:
+        if c and os.path.exists(c):
+            return c
+    return None
+
+
+def adb_dispositivos():
+    adb = _adb_exe()
+    if not adb:
+        return []
+    rc, out = _run_silencioso([adb, "devices", "-l"])
+    devs = []
+    for linea in out.splitlines()[1:]:
+        partes = linea.strip().split()
+        if len(partes) < 2:
+            continue
+        serial, estado = partes[0], partes[1]
+        if estado != "device":
+            continue
+        modelo = ""
+        for p in partes[2:]:
+            if p.startswith("model:"):
+                modelo = p.split(":", 1)[1]
+        devs.append({"serial": serial, "modelo": modelo})
+    return devs
+
+
+def _serial_o_primero(serial=None):
+    if serial:
+        return serial
+    d = adb_dispositivos()
+    return d[0]["serial"] if d else None
+
+
+def _adb_shell(serial, *args, timeout=40):
+    adb = _adb_exe()
+    if not adb:
+        return 1, "No encontre adb.exe"
+    return _run_silencioso([adb, "-s", serial, "shell"] + list(args), timeout=timeout)
+
+
+def android_estado(serial=None):
+    s = _serial_o_primero(serial)
+    if not s:
+        return None
+    est = {"serial": s, "modelo": "", "ram_total_mb": None, "ram_libre_mb": None, "ram_pct": None,
+           "bateria_pct": None, "temp_c": None, "cargando": None, "disco_libre_gb": None, "disco_pct": None}
+    try:
+        rc, out = _adb_shell(s, "cat", "/proc/meminfo")
+        m = {k: int(v) for k, v in re.findall(r"^(\w+):\s+(\d+) kB", out, re.M)}
+        tot, avail = m.get("MemTotal", 0), m.get("MemAvailable", 0)
+        if tot:
+            est["ram_total_mb"] = round(tot / 1024.0)
+            est["ram_libre_mb"] = round(avail / 1024.0)
+            est["ram_pct"] = round(100.0 * (tot - avail) / tot)
+    except Exception:
+        pass
+    try:
+        rc, out = _adb_shell(s, "dumpsys", "battery")
+        lv = re.search(r"level:\s*(\d+)", out)
+        tm = re.search(r"temperature:\s*(\d+)", out)
+        st = re.search(r"status:\s*(\d+)", out)
+        if lv:
+            est["bateria_pct"] = int(lv.group(1))
+        if tm:
+            est["temp_c"] = int(tm.group(1)) / 10.0
+        if st:
+            est["cargando"] = int(st.group(1)) in (2, 5)
+    except Exception:
+        pass
+    try:
+        rc, out = _adb_shell(s, "df", "-k", "/data")
+        for l in out.splitlines():
+            if "/data" in l or l.startswith("/dev"):
+                cols = l.split()
+                nums = [c for c in cols if c.isdigit()]
+                if len(nums) >= 3:
+                    total, avail = int(nums[0]), int(nums[2])
+                    if total > 0:
+                        est["disco_libre_gb"] = round(avail / 1048576.0, 1)
+                        est["disco_pct"] = round(100.0 * (total - avail) / total)
+                break
+    except Exception:
+        pass
+    try:
+        rc, out = _adb_shell(s, "getprop", "ro.product.model")
+        est["modelo"] = (out.strip().splitlines() or [""])[0]
+    except Exception:
+        pass
+    return est
+
+
+def android_procesos(serial=None):
+    """Apps de usuario con proceso vivo en el telefono (via ADB)."""
+    s = _serial_o_primero(serial)
+    if not s:
+        return []
+    rc, out = _adb_shell(s, "pm", "list", "packages", "-3")
+    paquetes = set(l.split(":")[-1].strip() for l in out.splitlines() if l.startswith("package:"))
+    rc, out = _adb_shell(s, "ps", "-A", "-o", "PID,RSS,NAME")
+    procs = {}
+    for l in out.splitlines():
+        partes = l.split()
+        if len(partes) < 3 or not partes[0].isdigit() or not partes[1].isdigit():
+            continue
+        pid, rss, nombre = int(partes[0]), int(partes[1]), partes[2]
+        pkg = nombre.split(":")[0]
+        if pkg not in paquetes:
+            continue
+        d = procs.setdefault(pkg, {"paquete": pkg, "pids": [], "rss_mb": 0.0})
+        d["pids"].append(pid)
+        d["rss_mb"] = round(d["rss_mb"] + rss / 1024.0, 1)
+    return sorted(procs.values(), key=lambda x: -x["rss_mb"])
+
+
+def android_boost(serial=None, aplicar_animaciones=True, cerrar=None):
+    """Cierra apps de usuario en segundo plano con force-stop real (via ADB) y apaga animaciones."""
+    s = _serial_o_primero(serial)
+    res = {"ok": False, "serial": s, "antes_pct": None, "despues_pct": None, "liberado_mb": 0,
+           "cerradas": [], "animaciones": False, "error": None}
+    if not s:
+        res["error"] = "No hay ningun Android conectado por USB con depuracion activada."
+        return res
+    antes = android_estado(s) or {}
+    procs = android_procesos(s)
+    lista = cerrar if cerrar is not None else [p["paquete"] for p in procs]
+    for pkg in lista:
+        if pkg == "com.macra.mobile":
+            continue
+        rc, _ = _adb_shell(s, "am", "force-stop", pkg)
+        if rc == 0:
+            res["cerradas"].append(pkg)
+    if aplicar_animaciones:
+        ok = True
+        for clave in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
+            rc, _ = _adb_shell(s, "settings", "put", "global", clave, "0.0")
+            ok = ok and rc == 0
+        res["animaciones"] = ok
+    try:
+        _adb_shell(s, "pm", "trim-caches", "999G")
+    except Exception:
+        pass
+    time.sleep(0.8)
+    desp = android_estado(s) or {}
+    res["antes_pct"], res["despues_pct"] = antes.get("ram_pct"), desp.get("ram_pct")
+    if antes.get("ram_libre_mb") is not None and desp.get("ram_libre_mb") is not None:
+        res["liberado_mb"] = max(0, int(desp["ram_libre_mb"]) - int(antes["ram_libre_mb"]))
+    res["ok"] = True
+    return res
+
+
+def android_restaurar_animaciones(serial=None):
+    s = _serial_o_primero(serial)
+    if not s:
+        return False
+    ok = True
+    for clave in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
+        rc, _ = _adb_shell(s, "settings", "put", "global", clave, "1.0")
+        ok = ok and rc == 0
+    return ok
+
+
+def android_abrir_app(serial, paquete):
+    s = _serial_o_primero(serial)
+    if not s or not paquete:
+        return False
+    rc, out = _adb_shell(s, "monkey", "-p", paquete, "-c", "android.intent.category.LAUNCHER", "1")
+    return rc == 0
+
+
+# ==============================================================================
+# Limpieza segura
+# ==============================================================================
+
+def _tamano_ruta(p):
+    try:
+        if os.path.isfile(p) or os.path.islink(p):
+            return os.path.getsize(p)
+        total = 0
+        for raiz, _dirs, archivos in os.walk(p):
+            for a in archivos:
+                try:
+                    total += os.path.getsize(os.path.join(raiz, a))
+                except Exception:
+                    pass
+        return total
+    except Exception:
+        return 0
+
+
+def _limpiar_carpeta_vieja(carpeta, dias=3, max_edad_horas=None):
+    """Borra archivos dentro de 'carpeta' con antiguedad mayor a 'dias' (o max_edad_horas).
+    No sigue enlaces simbolicos. Devuelve (bytes_liberados, archivos_borrados, errores)."""
+    liberados = 0
+    borrados = 0
+    errores = 0
+    carpeta = Path(carpeta)
+    if not carpeta.exists():
+        return 0, 0, 0
+    limite = time.time() - (max_edad_horas * 3600 if max_edad_horas else dias * 86400)
+    try:
+        elementos = list(os.scandir(carpeta))
+    except Exception:
+        return 0, 0, 1
+    for e in elementos:
+        try:
+            if e.is_symlink():
+                continue
+            st = e.stat(follow_symlinks=False)
+            if st.st_mtime > limite:
+                continue
+            if e.is_file(follow_symlinks=False):
+                tam = st.st_size
+                try:
+                    os.remove(e.path)
+                    liberados += tam
+                    borrados += 1
+                except Exception:
+                    errores += 1
+            elif e.is_dir(follow_symlinks=False):
+                try:
+                    tam = _tamano_ruta(e.path)
+                    shutil.rmtree(e.path, ignore_errors=False)
+                    liberados += tam
+                    borrados += 1
+                except Exception:
+                    # intentar archivo por archivo
+                    try:
+                        for r, _d, fs in os.walk(e.path):
+                            for f in fs:
+                                fp = os.path.join(r, f)
+                                try:
+                                    s2 = os.path.getsize(fp)
+                                    os.remove(fp)
+                                    liberados += s2
+                                    borrados += 1
+                                except Exception:
+                                    errores += 1
+                        shutil.rmtree(e.path, ignore_errors=True)
+                    except Exception:
+                        errores += 1
+        except Exception:
+            errores += 1
+    return liberados, borrados, errores
+
+
+def vaciar_papelera_windows():
+    try:
+        shell32 = ctypes.windll.shell32
+        # SHERB_NOCONFIRMATION (1) | SHERB_NOPROGRESSUI (2) | SHERB_NOSOUND (4)
+        res = shell32.SHEmptyRecycleBinW(None, None, 7)
+        return res in (0, 0x8000FFFF, 0x80004005)  # S_OK o ya vacia
+    except Exception:
+        return False
+
+
+def _papelera_mac():
+    basura = Path.home() / ".Trash"
+    libre = 0
+    cnt = 0
+    err = 0
+    if basura.exists():
+        for e in basura.iterdir():
+            try:
+                tam = _tamano_ruta(e)
+                if e.is_dir() and not e.is_symlink():
+                    shutil.rmtree(e)
+                else:
+                    os.remove(e)
+                libre += tam
+                cnt += 1
+            except Exception:
+                err += 1
+    return libre, cnt, err
+
+
+def limpiar_temporales(dias=3, incluir_papelera=True):
+    """Limpieza segura: temporales del usuario/Windows con mas de 'dias' dias y papelera."""
+    res = {"liberado_mb": 0.0, "archivos": 0, "errores": 0, "papelera": False, "detalle": {}}
+    total = 0
+    cnt = 0
+    err = 0
+    if os.name == "nt":
+        carpetas = {
+            "temp_usuario": os.environ.get("TEMP") or os.path.join(os.environ.get("LOCALAPPDATA", ""), "Temp"),
+            "temp_windows": os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Temp"),
+            "crash_dumps": os.path.join(os.environ.get("LOCALAPPDATA", ""), "CrashDumps"),
+        }
+    elif sys.platform == "darwin":
+        carpetas = {
+            "caches_usuario": str(Path.home() / "Library" / "Caches"),
+            "logs_usuario": str(Path.home() / "Library" / "Logs"),
+        }
+    else:
+        carpetas = {"temp_usuario": "/tmp"}
+    for nombre, c in carpetas.items():
+        # En macOS no borrar caches activos de apps abiertas: solo archivos > dias
+        libre, n, e = _limpiar_carpeta_vieja(c, dias=dias)
+        res["detalle"][nombre] = {"liberado_mb": round(libre / 1048576.0, 2), "archivos": n, "errores": e}
+        total += libre
+        cnt += n
+        err += e
+    if incluir_papelera:
+        if os.name == "nt":
+            res["papelera"] = vaciar_papelera_windows()
+        elif sys.platform == "darwin":
+            libre, n, e = _papelera_mac()
+            total += libre
+            cnt += n
+            err += e
+            res["papelera"] = True
+    res["liberado_mb"] = round(total / 1048576.0, 2)
+    res["archivos"] = cnt
+    res["errores"] = err
+    return res
+
+
+def tamano_temporales_estimado(dias=3):
+    res = {}
+    if os.name == "nt":
+        carpetas = {
+            "temp_usuario": os.environ.get("TEMP") or os.path.join(os.environ.get("LOCALAPPDATA", ""), "Temp"),
+            "temp_windows": os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Temp"),
+        }
+    elif sys.platform == "darwin":
+        carpetas = {
+            "caches_usuario": str(Path.home() / "Library" / "Caches"),
+            "logs_usuario": str(Path.home() / "Library" / "Logs"),
+        }
+    else:
+        carpetas = {}
+    limite = time.time() - dias * 86400
+    total = 0
+    for nombre, c in carpetas.items():
+        s = 0
+        try:
+            cp = Path(c)
+            if cp.exists():
+                for e in os.scandir(cp):
+                    try:
+                        if e.is_symlink():
+                            continue
+                        st = e.stat(follow_symlinks=False)
+                        if st.st_mtime > limite:
+                            continue
+                        s += st.st_size if e.is_file(follow_symlinks=False) else _tamano_ruta(e.path)
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+        res[nombre] = round(s / 1048576.0, 1)
+        total += s
+    res["total_mb"] = round(total / 1048576.0, 1)
+    return res
+
+
+# ==============================================================================
+# Desinstalar
+# ==============================================================================
+
+def buscar_app(consulta):
+    q = (consulta or "").strip().lower()
+    if not q:
+        return None
+    apps = listar_apps()
+    for a in apps:
+        if a["nombre"].lower() == q:
+            return a
+    for a in apps:
+        if q in a["nombre"].lower():
+            return a
+    return None
+
+
+def _limpiar_comando_uninstall(cmd):
+    """Normaliza UninstallString: muchas apps usan 'MsiExec.exe /I{GUID}' o comillas raras."""
+    c = str(cmd or "").strip()
+    return c
+
+
+def desinstalar_app(nombre_o_app, silencioso=True, esperar=False):
+    """Lanza el desinstalador de la app. En Windows usa QuietUninstallString si existe.
+    Devuelve (ok, mensaje)."""
+    app = nombre_o_app if isinstance(nombre_o_app, dict) else buscar_app(nombre_o_app)
+    if not app:
+        return False, f"No encontre ninguna app que se llame '{nombre_o_app}'."
+    if os.name == "nt":
+        cmd = (app.get("quiet") if silencioso else "") or app.get("uninstall") or app.get("quiet") or ""
+        if not cmd:
+            return False, f"'{app['nombre']}' no tiene desinstalador de registro. Puedes quitarla desde Configuracion > Aplicaciones."
+        try:
+            # MsiExec con /I -> agregar /qn y /norestart para silencioso
+            cmd = _limpiar_comando_uninstall(cmd)
+            if silencioso and re.search(r"msiexec(\.exe)?", cmd, re.I) and "/i" in cmd.lower() and "/q" not in cmd.lower():
+                cmd += " /qn /norestart"
+            subprocess.Popen(cmd, shell=True)
+            return True, f"Desinstalador lanzado: {app['nombre']}"
+        except Exception as e:
+            return False, f"No se pudo lanzar el desinstalador de '{app['nombre']}': {e}"
+    if sys.platform == "darwin":
+        ruta = Path(app.get("ubicacion", ""))
+        if not ruta.exists():
+            return False, "No encontre la app en /Applications."
+        try:
+            basura = Path.home() / ".Trash"
+            basura.mkdir(exist_ok=True)
+            destino = basura / ruta.name
+            if destino.exists():
+                destino = basura / f"{ruta.stem}_{int(time.time())}{ruta.suffix}"
+            shutil.move(str(ruta), str(destino))
+            return True, f"App movida a la Papelera: {app['nombre']} (vacia la papelera para recuperar espacio)"
+        except Exception as e:
+            return False, f"No se pudo mover '{app['nombre']}' a la Papelera: {e}"
+    return False, "Desinstalar apps automaticamente solo esta disponible en Windows y macOS."
+
+
+def desinstalar_varias(nombres, silencioso=True, progreso=None):
+    res = []
+    for n in nombres:
+        ok, msg = desinstalar_app(n, silencioso=silencioso)
+        res.append({"nombre": n, "ok": ok, "msg": msg})
+        if progreso:
+            try:
+                progreso(msg)
+            except Exception:
+                pass
+    return res
+
+
+# ==============================================================================
+# PANEL GRAFICO (Tkinter)
+# ==============================================================================
+
+def panel_pc(parent=None, progreso_fn=None):
+    import threading
+    import tkinter as tk
+    from tkinter import ttk, messagebox
+
+    BG = "#11131a"
+    BG2 = "#191c26"
+    FG = "#e0e6ed"
+    ACC = "#00e5ff"
+
+    if parent is not None:
+        try:
+            win = tk.Toplevel(parent)
+        except Exception:
+            win = tk.Tk()
+    else:
+        win = tk.Tk()
+    win.title("MACRA LIMPIEZA Y RENDIMIENTO - PC")
+    try:
+        win.configure(bg=BG)
+    except Exception:
+        pass
+    win.geometry("1040x680")
+    win.minsize(820, 520)
+
+    lbl_estado = tk.Label(win, text="Listo. Selecciona una pestana.", bg=BG, fg="#80cbc4", anchor="w", font=("Segoe UI", 9, "bold"))
+    lbl_estado.pack(fill="x", padx=10, pady=(8, 2))
+
+    nb = ttk.Notebook(win)
+    nb.pack(fill="both", expand=True, padx=10, pady=4)
+
+    def estado(txt):
+        def _do():
+            lbl_estado.config(text=txt[:160])
+            if progreso_fn:
+                try:
+                    progreso_fn(txt)
+                except Exception:
+                    pass
+        try:
+            win.after(0, _do)
+        except Exception:
+            pass
+
+    style = ttk.Style(win)
+    try:
+        style.theme_use("clam")
+        style.configure("Treeview", background="#0b0d12", fieldbackground="#0b0d12",
+                        foreground=FG, rowheight=24, bordercolor="#222636")
+        style.configure("Treeview.Heading", background="#1e2230", foreground=ACC, font=("Segoe UI", 9, "bold"))
+        style.map("Treeview", background=[("selected", "#1d4ed8")], foreground=[("selected", "white")])
+        style.configure("TNotebook", background=BG, borderwidth=0)
+        style.configure("TNotebook.Tab", background="#1e2230", foreground=FG, padding=(10, 4))
+        style.map("TNotebook.Tab", background=[("selected", "#0277bd")], foreground=[("selected", "white")])
+    except Exception:
+        pass
+
+    def boton(frame, texto, color, cmd):
+        b = tk.Button(frame, text=texto, bg=color, fg="white", font=("Segoe UI", 9, "bold"),
+                      relief="flat", padx=10, pady=4, cursor="hand2", command=cmd)
+        return b
+
+    def hilo(fn):
+        threading.Thread(target=fn, daemon=True).start()
+
+    # --------------------- Pestana 1: Apps instaladas ---------------------
+    tab_apps = tk.Frame(nb, bg=BG)
+    nb.add(tab_apps, text="  Apps instaladas  ")
+    bar = tk.Frame(tab_apps, bg=BG)
+    bar.pack(fill="x", pady=4)
+    lbl_apps = tk.Label(bar, text="Cargando apps...", bg=BG, fg=FG, font=("Segoe UI", 9))
+    lbl_apps.pack(side="left", padx=4)
+    cols = ("nombre", "tamano", "fecha", "editor")
+    tree_apps = ttk.Treeview(tab_apps, columns=cols, show="headings", selectmode="extended")
+    for c, t, w in zip(cols, ("Aplicacion", "Tamano", "Instalada", "Editor"), (360, 90, 100, 300)):
+        tree_apps.heading(c, text=t, command=lambda cc=c: ordenar_apps(cc))
+        tree_apps.column(c, width=w, anchor="w" if c in ("nombre", "editor") else "center")
+    sb = ttk.Scrollbar(tab_apps, orient="vertical", command=tree_apps.yview)
+    tree_apps.configure(yscrollcommand=sb.set)
+    tree_apps.pack(side="left", fill="both", expand=True)
+    sb.pack(side="right", fill="y")
+    apps_cache = []
+    orden_apps = {"col": "tamano", "rev": True}
+
+    def pintar_apps(lista):
+        tree_apps.delete(*tree_apps.get_children())
+        for i, a in enumerate(lista):
+            tree_apps.insert("", "end", iid=str(a.get("_id", i)),
+                             values=(a["nombre"], _fmt_mb(a.get("tamano_mb")), a.get("fecha") or "-", a.get("editor") or "-"))
+
+    def ordenar_apps(col):
+        if orden_apps["col"] == col:
+            orden_apps["rev"] = not orden_apps["rev"]
+        else:
+            orden_apps["col"], orden_apps["rev"] = col, False
+        rev = orden_apps["rev"]
+        def clave(a):
+            if col == "tamano":
+                return float(a.get("tamano_mb") or 0)
+            if col == "nombre":
+                return a["nombre"].lower()
+            if col == "fecha":
+                return a.get("fecha") or ""
+            return (a.get("editor") or "").lower()
+        apps_cache.sort(key=clave, reverse=rev)
+        pintar_apps(apps_cache)
+
+    def cargar_apps(solo_candidatas=False):
+        estado("Leyendo aplicaciones instaladas...")
+        lista = candidatas_a_quitar() if solo_candidatas else listar_apps()
+        for i, a in enumerate(lista):
+            a["_id"] = i
+        def _do():
+            apps_cache.clear()
+            apps_cache.extend(lista)
+            pintar_apps(apps_cache)
+            tot = sum(float(a.get("tamano_mb") or 0) for a in lista)
+            txt = f"{len(lista)} apps | {_fmt_mb(tot)} en total" + (" | solo candidatas (grandes o viejas)" if solo_candidatas else "")
+            lbl_apps.config(text=txt)
+            estado("Apps cargadas: " + txt)
+        win.after(0, _do)
+
+    def desinstalar_seleccionadas():
+        sel = tree_apps.selection()
+        if not sel:
+            messagebox.showinfo("MACRA", "Selecciona primero una o varias apps de la lista.", parent=win)
+            return
+        elegidas = []
+        for iid in sel:
+            try:
+                elegidas.append(apps_cache[int(iid)])
+            except Exception:
+                pass
+        nombres = "\n".join(f"- {a['nombre']} ({_fmt_mb(a.get('tamano_mb'))})" for a in elegidas)
+        if not messagebox.askyesno("Confirmar desinstalacion",
+                                   f"Voy a lanzar el desinstalador de:\n\n{nombres}\n\nAlgunas apps abriran su propio asistente. ?Continuar?", parent=win):
+            return
+        def _t():
+            estado("Lanzando desinstaladores...")
+            for a in elegidas:
+                ok, msg = desinstalar_app(a, silencioso=True)
+                estado(msg)
+            estado("Desinstaladores lanzados. Refresca en unos segundos para ver cambios.")
+        hilo(_t)
+
+    boton(bar, "Actualizar", "#0277bd", lambda: hilo(lambda: cargar_apps(False))).pack(side="right", padx=3)
+    boton(bar, "Solo grandes / viejas", "#6a1b9a", lambda: hilo(lambda: cargar_apps(True))).pack(side="right", padx=3)
+    boton(bar, "Desinstalar seleccionadas", "#b71c1c", desinstalar_seleccionadas).pack(side="right", padx=3)
+
+    # --------------------- Pestana 2: Inicio ---------------------
+    tab_ini = tk.Frame(nb, bg=BG)
+    nb.add(tab_ini, text="  Arranque / Inicio  ")
+    bar2 = tk.Frame(tab_ini, bg=BG)
+    bar2.pack(fill="x", pady=4)
+    lbl_ini = tk.Label(bar2, text="Programas que arrancan con Windows.", bg=BG, fg=FG, font=("Segoe UI", 9))
+    lbl_ini.pack(side="left", padx=4)
+    tree_ini = ttk.Treeview(tab_ini, columns=("nombre", "origen", "comando"), show="headings", selectmode="extended")
+    for c, t, w in (("nombre", "Programa", 220), ("origen", "Origen", 150), ("comando", "Comando", 500)):
+        tree_ini.heading(c, text=t)
+        tree_ini.column(c, width=w, anchor="w")
+    sb2 = ttk.Scrollbar(tab_ini, orient="vertical", command=tree_ini.yview)
+    tree_ini.configure(yscrollcommand=sb2.set)
+    tree_ini.pack(side="left", fill="both", expand=True)
+    sb2.pack(side="right", fill="y")
+    ini_cache = []
+
+    def cargar_inicio():
+        estado("Leyendo programas de inicio...")
+        lista = listar_inicio()
+        for i, a in enumerate(lista):
+            a["_id"] = i
+        def _do():
+            ini_cache.clear()
+            ini_cache.extend(lista)
+            tree_ini.delete(*tree_ini.get_children())
+            for i, a in enumerate(lista):
+                tree_ini.insert("", "end", iid=str(i), values=(a["nombre"], a["origen"], a["comando"][:200]))
+            lbl_ini.config(text=f"{len(lista)} programas de inicio (los de HKLM necesitan administrador)")
+            estado(f"Programas de inicio: {len(lista)}")
+        win.after(0, _do)
+
+    def desactivar_ini():
+        sel = tree_ini.selection()
+        if not sel:
+            messagebox.showinfo("MACRA", "Selecciona que programas quieres quitar del arranque.", parent=win)
+            return
+        if not messagebox.askyesno("Confirmar", "?Quitar del arranque los programas seleccionados? Se guarda respaldo para poder restaurarlos.", parent=win):
+            return
+        def _t():
+            for iid in sel:
+                try:
+                    item = ini_cache[int(iid)]
+                except Exception:
+                    continue
+                ok, msg = desactivar_inicio_windows(item) if os.name == "nt" else (False, "Solo Windows en esta version.")
+                estado(msg)
+            hilo(cargar_inicio)
+        hilo(_t)
+
+    def restaurar_ini():
+        res = restaurar_inicio_windows() if os.name == "nt" else []
+        initialState = "Restaurados: " + (", ".join(res) if res else "(no habia respaldos)")
+        estado(initialState)
+        hilo(cargar_inicio)
+
+    boton(bar2, "Actualizar", "#0277bd", lambda: hilo(cargar_inicio)).pack(side="right", padx=3)
+    boton(bar2, "Quitar del arranque", "#b71c1c", desactivar_ini).pack(side="right", padx=3)
+    boton(bar2, "Restaurar respaldos", "#2e7d32", restaurar_ini).pack(side="right", padx=3)
+
+    # --------------------- Pestana 3: Rendimiento ---------------------
+    tab_rend = tk.Frame(nb, bg=BG)
+    nb.add(tab_rend, text="  Rendimiento  ")
+    bar3 = tk.Frame(tab_rend, bg=BG)
+    bar3.pack(fill="x", pady=4)
+    lbl_rend = tk.Label(bar3, text="Estado del sistema", bg=BG, fg=FG, font=("Segoe UI", 10, "bold"))
+    lbl_rend.pack(side="left", padx=4)
+    tree_proc = ttk.Treeview(tab_rend, columns=("pid", "nombre", "ram", "cpu"), show="headings")
+    for c, t, w in (("pid", "PID", 70), ("nombre", "Proceso", 320), ("ram", "RAM (MB)", 110), ("cpu", "CPU %", 90)):
+        tree_proc.heading(c, text=t)
+        tree_proc.column(c, width=w, anchor="w" if c == "nombre" else "center")
+    sb3 = ttk.Scrollbar(tab_rend, orient="vertical", command=tree_proc.yview)
+    tree_proc.configure(yscrollcommand=sb3.set)
+    tree_proc.pack(side="left", fill="both", expand=True)
+    sb3.pack(side="right", fill="y")
+
+    def cargar_rend():
+        estado("Midiendo rendimiento...")
+        est = estado_sistema()
+        procs = procesos_pesados(18)
+        def _do():
+            txt = (f"CPU {est.get('cpu_pct')}%  |  RAM {est.get('ram_usada_gb')}/{est.get('ram_total_gb')} GB ({est.get('ram_pct')}%)  |  "
+                   f"Disco C: libre {est.get('disco_libre_gb')} GB de {est.get('disco_total_gb')} GB  |  Encendido hace {est.get('uptime_h')} h")
+            lbl_rend.config(text=txt)
+            tree_proc.delete(*tree_proc.get_children())
+            for p in procs:
+                tree_proc.insert("", "end", iid=str(p["pid"]), values=(p["pid"], p["nombre"], p["ram_mb"], round(p["cpu_pct"], 1)))
+            estado("Rendimiento actualizado")
+        win.after(0, _do)
+
+    def cerrar_sel():
+        sel = tree_proc.selection()
+        if not sel:
+            messagebox.showinfo("MACRA", "Selecciona un proceso de la lista.", parent=win)
+            return
+        pid = int(sel[0])
+        nom = ""
+        for iid in tree_proc.get_children():
+            if iid == sel[0]:
+                nom = tree_proc.item(iid, "values")[1]
+        if not messagebox.askyesno("Cerrar proceso", f"?Cerrar '{nom}' (PID {pid})? Si es de un juego/app abierta perdera lo no guardado.", parent=win):
+            return
+        ok, msg = cerrar_proceso(pid)
+        estado(msg)
+        hilo(cargar_rend)
+
+    boton(bar3, "Actualizar", "#0277bd", lambda: hilo(cargar_rend)).pack(side="right", padx=3)
+    boton(bar3, "Cerrar proceso", "#b45309", cerrar_sel).pack(side="right", padx=3)
+
+    # --------------------- Pestana 4: Boost PC (rendimiento, renderizado, lag) ---------------------
+    tab_boost = tk.Frame(nb, bg=BG)
+    nb.add(tab_boost, text="  Boost PC  ")
+    try:
+        import booster_pc as _bp
+    except Exception:
+        _bp = None
+
+    lbl_pcboost = tk.Label(tab_boost, text="Boost de PC: cargando estado...", bg=BG, fg=FG, font=("Segoe UI", 10), anchor="w", justify="left")
+    lbl_pcboost.pack(fill="x", padx=10, pady=(10, 2))
+    lbl_pcboost2 = tk.Label(tab_boost, text="", bg=BG, fg="#80cbc4", font=("Segoe UI", 9), anchor="w", justify="left")
+    lbl_pcboost2.pack(fill="x", padx=10, pady=1)
+    bar_b1 = tk.Frame(tab_boost, bg=BG)
+    bar_b1.pack(fill="x", padx=10, pady=4)
+
+    def cargar_boost_pc():
+        if _bp is None:
+            win.after(0, lambda: lbl_pcboost.config(text="PC: no encontre booster_pc.py"))
+            return
+        est = _bp.estado_boost_pc()
+        sis = estado_sistema()
+        juegos = _bp.listar_juegos_pc()
+        plan = _bp.plan_energia_actual()
+        aplicados = sum(1 for v in est["valores"].values() if v["ok"])
+        total = len(est["valores"])
+        def _do():
+            pc_cache.clear()
+            pc_cache.extend(juegos)
+            tree_pcj.delete(*tree_pcj.get_children())
+            for i, j in enumerate(juegos):
+                tree_pcj.insert("", "end", iid=str(i), values=(j["nombre"], j["origen"], j["exe"]))
+            admin = "ADMIN" if est.get("admin") else "sin admin (algunos ajustes piden admin)"
+            lbl_pcboost.config(text=f"PC: RAM {sis.get('ram_pct')}% ({sis.get('ram_usada_gb')}/{sis.get('ram_total_gb')} GB)  |  CPU {sis.get('cpu_pct')}%  |  Disco {sis.get('disco_usado_pct')}%  |  Plan: {plan.get('nombre') or '?'}  |  {admin}")
+            lbl_pcboost2.config(text=f"Ajustes de boost activos: {aplicados}/{total}  |  Juegos/apps detectados: {len(juegos)}  |  Respaldo: {'si' if est.get('respaldo') else 'no'}")
+            estado("Boost PC listo.")
+        win.after(0, _do)
+
+    def hacer_boost_pc():
+        if _bp is None:
+            messagebox.showerror("MACRA", "Falta booster_pc.py", parent=win)
+            return
+        if not messagebox.askyesno("Boost PC", "¿Aplicar el boost COMPLETO de PC?\n\n• Plan de energía de alto rendimiento\n• Modo Juego y Game DVR/captura en 2º plano apagados\n• Transparencias apagadas\n• Aceleración del mouse desactivada (más preciso para shooters)\n• Perfil multimedia para juegos (pide admin)\n• Recortar RAM de procesos no esenciales\n\nSe guarda un respaldo para restaurar todo después.", parent=win):
+            return
+        def _t():
+            estado("Aplicando boost completo de PC...")
+            r = _bp.boost_pc_completo()
+            estado(r["mensaje"])
+            def _do():
+                lbl_pcboost2.config(text="Boost PC: " + r["mensaje"])
+            win.after(0, _do)
+            cargar_boost_pc()
+            hilo(cargar_rend)
+        hilo(_t)
+
+    def restaurar_pc():
+        if _bp is None:
+            return
+        if not messagebox.askyesno("Restaurar boost PC", "¿Restaurar todos los ajustes originales de Windows guardados antes del boost?", parent=win):
+            return
+        def _t():
+            r = _bp.restaurar_boost_pc()
+            estado(r["mensaje"])
+            def _do():
+                lbl_pcboost2.config(text="Restaurar: " + r["mensaje"])
+            win.after(0, _do)
+            cargar_boost_pc()
+            hilo(cargar_rend)
+        hilo(_t)
+
+    def pedir_admin():
+        if _bp is None:
+            return
+        if _bp.es_admin():
+            messagebox.showinfo("MACRA", "MACRA PC ya se está ejecutando como administrador.", parent=win)
+            return
+        if _bp.relanzar_como_admin():
+            estado("Reabriendo MACRA PC como administrador...")
+            try:
+                win.destroy()
+            except Exception:
+                pass
+        else:
+            messagebox.showwarning("MACRA", "No se pudo pedir permiso de administrador.", parent=win)
+
+    boton(bar_b1, "⚡ BOOST PC (todo)", "#2e7d32", hacer_boost_pc).pack(side="left")
+    boton(bar_b1, "Restaurar boost PC", "#455a64", restaurar_pc).pack(side="left", padx=6)
+    boton(bar_b1, "Ejecutar como administrador", "#6a1b9a", pedir_admin).pack(side="left")
+    boton(bar_b1, "Actualizar", "#0277bd", lambda: hilo(cargar_boost_pc)).pack(side="right")
+
+    lbl_rend = tk.Label(tab_boost, text="Renderizado: juegos/apps detectados (Steam, Epic, Riot). 'Boost + Jugar' aplica el boost, fuerza la GPU de alto rendimiento y abre el juego.", bg=BG, fg="#80cbc4", font=("Segoe UI", 9, "bold"), anchor="w", justify="left")
+    lbl_rend.pack(fill="x", padx=10, pady=(8, 1))
+
+    marco_juegos = tk.Frame(tab_boost, bg=BG)
+    marco_juegos.pack(fill="both", expand=True, padx=10, pady=2)
+    tree_pcj = ttk.Treeview(marco_juegos, columns=("nombre", "origen", "exe"), show="headings", selectmode="browse", height=7)
+    for c, t, w in (("nombre", "Juego / App", 190), ("origen", "Origen", 70), ("exe", "Ejecutable", 640)):
+        tree_pcj.heading(c, text=t)
+        tree_pcj.column(c, width=w, anchor="w" if c != "origen" else "center")
+    sc_pcj = ttk.Scrollbar(marco_juegos, orient="vertical", command=tree_pcj.yview)
+    tree_pcj.configure(yscrollcommand=sc_pcj.set)
+    tree_pcj.pack(side="left", fill="both", expand=True)
+    sc_pcj.pack(side="right", fill="y")
+    pc_cache = []
+
+    def _juego_sel():
+        sel = tree_pcj.selection()
+        if not sel:
+            return None
+        try:
+            return pc_cache[int(sel[0])]
+        except Exception:
+            return None
+
+    def _boost_y_jugar():
+        j = _juego_sel()
+        if not j:
+            messagebox.showinfo("MACRA", "Selecciona un juego de la lista.", parent=win)
+            return
+        if not messagebox.askyesno("Boost + Jugar", f"¿Aplicar boost de PC, forzar GPU de alto rendimiento y abrir '{j['nombre']}'?\n\n{j['exe']}", parent=win):
+            return
+        def _t():
+            estado(f"Boost + Jugar: {j['nombre']}...")
+            if _bp is not None:
+                _bp.aplicar_gpu_alta([j["exe"]])
+                r = _bp.boost_pc_completo()
+                _bp.abrir_juego(j["exe"])
+                estado(r["mensaje"])
+                win.after(0, lambda: lbl_pcboost2.config(text="Renderizado: " + r["mensaje"]))
+            cargar_boost_pc()
+            hilo(cargar_rend)
+        hilo(_t)
+
+    def _gpu_alta():
+        j = _juego_sel()
+        if not j:
+            messagebox.showinfo("MACRA", "Selecciona un juego de la lista.", parent=win)
+            return
+        if _bp is not None:
+            r = _bp.aplicar_gpu_alta([j["exe"]])
+            msg = f"GPU de alto rendimiento forzada para: {j['nombre']}" if r["ok"] else "No se pudo forzar la GPU."
+            estado(msg)
+            lbl_pcboost2.config(text=msg + "  (Ajustes > Sistema > Pantalla > Gráficos)")
+
+    def _quitar_gpu():
+        j = _juego_sel()
+        if not j:
+            messagebox.showinfo("MACRA", "Selecciona un juego de la lista.", parent=win)
+            return
+        if _bp is not None:
+            _bp.quitar_gpu_alta([j["exe"]])
+            estado("Preferencia de GPU quitada: " + j["nombre"])
+
+    def _agregar_exe():
+        from tkinter import filedialog
+        ruta = filedialog.askopenfilename(title="Elige el .exe del juego", parent=win, filetypes=[("Ejecutable", "*.exe")])
+        if not ruta or _bp is None:
+            return
+        _bp.aplicar_gpu_alta([ruta])
+        estado("GPU de alto rendimiento forzada para: " + os.path.basename(ruta))
+        lbl_pcboost2.config(text="Agregado a renderizado: " + ruta)
+
+    bar_j = tk.Frame(tab_boost, bg=BG)
+    bar_j.pack(fill="x", padx=10, pady=3)
+    boton(bar_j, "🚀 Boost + Jugar", "#2e7d32", _boost_y_jugar).pack(side="left")
+    boton(bar_j, "Forzar GPU alta", "#0277bd", _gpu_alta).pack(side="left", padx=6)
+    boton(bar_j, "Quitar GPU alta", "#455a64", _quitar_gpu).pack(side="left")
+    boton(bar_j, "Agregar .exe...", "#00695c", _agregar_exe).pack(side="left", padx=6)
+
+    bar_red = tk.Frame(tab_boost, bg=BG)
+    bar_red.pack(fill="x", padx=10, pady=(2, 6))
+    lbl_ping = tk.Label(bar_red, text="Red: mide tu ping (menos ms = menos lag).", bg=BG, fg=FG, font=("Segoe UI", 9), anchor="w")
+    lbl_ping.pack(side="left")
+
+    def _ping():
+        if _bp is None:
+            return
+        def _t():
+            estado("Midiendo ping...")
+            r1 = _bp.medir_ping("8.8.8.8")
+            r2 = _bp.medir_ping("1.1.1.1")
+            if r1["ok"]:
+                txt = f"Ping: Google 8.8.8.8 = {r1['promedio_ms']} ms (min {r1['min_ms']} / max {r1['max_ms']}, pérdida {r1['perdida_pct']}%)"
+                if r2["ok"]:
+                    txt += f"  |  Cloudflare 1.1.1.1 = {r2['promedio_ms']} ms"
+            else:
+                txt = "Ping: sin respuesta del servidor."
+            estado(txt)
+            win.after(0, lambda: lbl_ping.config(text=txt))
+        hilo(_t)
+
+    def _flushdns():
+        if _bp is None:
+            return
+        ok = _bp.flush_dns()
+        lbl_red2.config(text="Caché DNS vaciada." if ok else "Vaciar la caché DNS requiere ejecutar como administrador (botón morado de arriba).")
+
+    boton(bar_red, "Medir ping", "#0277bd", _ping).pack(side="right", padx=3)
+    boton(bar_red, "Vaciar DNS", "#455a64", _flushdns).pack(side="right", padx=3)
+    lbl_red2 = tk.Label(tab_boost, text="", bg=BG, fg="#80cbc4", font=("Segoe UI", 9), anchor="w")
+    lbl_red2.pack(fill="x", padx=10, pady=(0, 4))
+
+    # --------------------- Pestana 5: Boost Android (USB / ADB) ---------------------
+    tab_and = tk.Frame(nb, bg=BG)
+    nb.add(tab_and, text="  Boost Android  ")
+    lbl_and = tk.Label(tab_and, text="Android por USB: buscando telefono...", bg=BG, fg=FG, font=("Segoe UI", 10), anchor="w", justify="left")
+    lbl_and.pack(fill="x", padx=10, pady=(12, 2))
+    lbl_and2 = tk.Label(tab_and, text="", bg=BG, fg="#80cbc4", font=("Segoe UI", 9), anchor="w", justify="left")
+    lbl_and2.pack(fill="x", padx=10, pady=2)
+
+    tree_and = ttk.Treeview(tab_and, columns=("paquete", "rss", "pids"), show="headings", selectmode="extended", height=8)
+    for c, t, w in (("paquete", "App (paquete)", 420), ("rss", "RAM (MB)", 100), ("pids", "PIDs", 220)):
+        tree_and.heading(c, text=t)
+        tree_and.column(c, width=w, anchor="w" if c == "paquete" else "center")
+    tree_and.pack(fill="both", expand=True, padx=10, pady=4)
+    and_cache = []
+
+    def cargar_and():
+        estado("Buscando Android por USB...")
+        devs = adb_dispositivos()
+        if not devs:
+            def _do0():
+                lbl_and.config(text="Android por USB: no detectado. Conecta el cel con Depuracion USB activada.")
+                lbl_and2.config(text="")
+                tree_and.delete(*tree_and.get_children())
+            win.after(0, _do0)
+            return
+        serial = devs[0]["serial"]
+        e = android_estado(serial) or {}
+        procs = android_procesos(serial)
+        def _do():
+            and_cache.clear()
+            and_cache.extend(procs)
+            lbl_and.config(text=f"Android conectado: {e.get('modelo') or '?'} ({serial})  |  RAM {e.get('ram_pct')}% ({e.get('ram_libre_mb')} MB libres)  |  Disco {e.get('disco_pct')}% ({e.get('disco_libre_gb')} GB libres)  |  Bateria {e.get('bateria_pct')}% {e.get('temp_c')} C")
+            lbl_and2.config(text=f"{len(procs)} apps de usuario con proceso vivo. El boost las cierra con force-stop real via ADB.")
+            tree_and.delete(*tree_and.get_children())
+            for i, p in enumerate(procs):
+                tree_and.insert("", "end", iid=str(i), values=(p["paquete"], p["rss_mb"], ",".join(str(x) for x in p["pids"][:6])))
+            estado(f"Android listo: {len(procs)} apps con proceso vivo.")
+        win.after(0, _do)
+
+    def boost_android():
+        if not adb_dispositivos():
+            messagebox.showinfo("MACRA", "No detecto ningun Android por USB. Conecta el telefono con Depuracion USB activada.", parent=win)
+            return
+        if not messagebox.askyesno("Boost Android", "?Cerrar de golpe las apps de usuario que estan corriendo en segundo plano y apagar las animaciones? Se perdera lo no guardado en apps abiertas en segundo plano.", parent=win):
+            return
+        def _t():
+            estado("Aplicando boost Android...")
+            r = android_boost()
+            msg = r.get("error") or (f"Boost Android: cerre {len(r['cerradas'])} apps | RAM {r['antes_pct']}% -> {r['despues_pct']}% (liberado {r['liberado_mb']} MB) | animaciones {'apagadas' if r['animaciones'] else 'sin cambio'}")
+            estado(msg)
+            def _do():
+                lbl_and2.config(text=msg)
+            win.after(0, _do)
+            hilo(cargar_and)
+        hilo(_t)
+
+    def cerrar_and_sel():
+        sel = tree_and.selection()
+        if not sel:
+            messagebox.showinfo("MACRA", "Selecciona una o varias apps de la lista.", parent=win)
+            return
+        pkgs = []
+        for iid in sel:
+            try:
+                pkgs.append(and_cache[int(iid)]["paquete"])
+            except Exception:
+                pass
+        if not pkgs:
+            return
+        if not messagebox.askyesno("Cerrar apps en el celular", "?Cerrar de golpe en el telefono estas apps?\n\n" + "\n".join("- " + p for p in pkgs[:12]), parent=win):
+            return
+        def _t():
+            estado("Cerrando apps en el telefono...")
+            r = android_boost(aplicar_animaciones=False, cerrar=pkgs)
+            estado(f"Cerradas {len(r['cerradas'])} apps en el telefono. RAM libre: {r['liberado_mb']} MB mas.")
+            hilo(cargar_and)
+        hilo(_t)
+
+    def restaurar_anim_and():
+        ok = android_restaurar_animaciones()
+        estado("Animaciones del telefono restauradas a 1.0" if ok else "No se pudieron restaurar las animaciones del telefono.")
+        def _do():
+            lbl_and2.config(text="Animaciones del telefono restauradas." if ok else "No se pudieron restaurar las animaciones.")
+        win.after(0, _do)
+
+    bar_b2 = tk.Frame(tab_and, bg=BG)
+    bar_b2.pack(fill="x", padx=10, pady=6)
+    boton(bar_b2, "Actualizar", "#0277bd", lambda: hilo(cargar_and)).pack(side="right", padx=3)
+    boton(bar_b2, "Restaurar animaciones", "#455a64", restaurar_anim_and).pack(side="right", padx=3)
+    boton(bar_b2, "Cerrar seleccionadas", "#b45309", cerrar_and_sel).pack(side="right", padx=3)
+    boton(bar_b2, "Boost Android (cerrar apps)", "#b71c1c", boost_android).pack(side="left")
+
+    # --------------------- Pestana 6: Limpieza ---------------------
+
+    tab_limp = tk.Frame(nb, bg=BG)
+    nb.add(tab_limp, text="  Limpiar  ")
+    lbl_limp = tk.Label(tab_limp, text="Calculando temporales...", bg=BG, fg=FG, font=("Segoe UI", 10), justify="left", anchor="w")
+    lbl_limp.pack(fill="x", padx=10, pady=(16, 4))
+    lbl_limp2 = tk.Label(tab_limp, text="", bg=BG, fg="#80cbc4", font=("Segoe UI", 9), justify="left", anchor="w")
+    lbl_limp2.pack(fill="x", padx=10, pady=2)
+
+    def cargar_limp():
+        estado("Calculando espacio limpiable...")
+        est = tamano_temporales_estimado(3)
+        partes = "  |  ".join(f"{k}: {v} MB" for k, v in est.items() if k != "total_mb")
+        def _do():
+            lbl_limp.config(text=f"Se pueden liberar ~{est.get('total_mb', 0)} MB en archivos temporales de mas de 3 dias\n{partes}")
+        win.after(0, _do)
+
+    def limpiar():
+        if not messagebox.askyesno("Limpiar PC", "?Borrar temporales de mas de 3 dias y vaciar la papelera? Esto no toca tus archivos personales.", parent=win):
+            return
+        def _t():
+            estado("Limpiando temporales...")
+            r = limpiar_temporales(dias=3, incluir_papelera=True)
+            estado(f"Liberados {r['liberado_mb']} MB ({r['archivos']} archivos).")
+            def _do():
+                lbl_limp2.config(text=f"Listo: liberaste {r['liberado_mb']} MB ({r['archivos']} archivos). Papelera {'vaciada' if r['papelera'] else 'no vaciada'}. Errores: {r['errores']}")
+            win.after(0, _do)
+            cargar_limp()
+        hilo(_t)
+
+    bar4 = tk.Frame(tab_limp, bg=BG)
+    bar4.pack(fill="x", padx=10, pady=6)
+    boton(bar4, "Limpiar temporales + papelera", "#2e7d32", limpiar).pack(side="left")
+    boton(bar4, "Recalcular", "#0277bd", lambda: hilo(cargar_limp)).pack(side="left", padx=6)
+
+    # carga inicial diferida
+    win.after(300, lambda: hilo(lambda: cargar_apps(False)))
+    win.after(400, lambda: hilo(cargar_inicio))
+    win.after(500, lambda: hilo(cargar_rend))
+    win.after(600, lambda: hilo(cargar_limp))
+    win.after(700, lambda: hilo(cargar_and))
+    win.after(800, lambda: hilo(cargar_boost_pc))
+    try:
+        win.mainloop()
+    except Exception:
+        pass
+
+
+def abrir_panel_en_hilo():
+    import threading
+    h = threading.Thread(target=panel_pc, daemon=True)
+    h.start()
+    return h
+
+
+# ==============================================================================
+# CLI
+# ==============================================================================
+
+def _cli(argv):
+    cmd = (argv[1] if len(argv) > 1 else "panel").lower()
+    if cmd == "panel":
+        panel_pc()
+        return 0
+    if cmd == "estado":
+        print(json.dumps(estado_sistema(), ensure_ascii=False, indent=1))
+        print("Top procesos:")
+        for p in procesos_pesados(10):
+            print(f"  {p['ram_mb']:>8} MB  CPU {p['cpu_pct']:>5}%  {p['nombre']} (PID {p['pid']})")
+        return 0
+    if cmd == "apps":
+        top = 0
+        if "--grandes" in argv:
+            try:
+                top = int(argv[argv.index("--grandes") + 1])
+            except Exception:
+                top = 25
+        apps = listar_apps()
+        if top:
+            apps = apps[:top]
+        for a in apps:
+            print(f"{a['tamano_mb']:>9.1f} MB | {a['fecha'] or '----------':10} | {a['nombre'][:55]:55} | {a.get('editor','')[:30]}")
+        print(f"Total: {len(apps)} apps")
+        return 0
+    if cmd == "candidatas":
+        for a in candidatas_a_quitar():
+            print(f"{a['tamano_mb']:>9.1f} MB | {a['fecha'] or '----------':10} | {a['nombre'][:55]:55} | {a['motivo']}")
+        return 0
+    if cmd == "inicio":
+        for a in listar_inicio():
+            print(f"[{a['origen']}] {a['nombre']}: {a['comando'][:120]}")
+        return 0
+    if cmd == "limpiar":
+        dias = 3
+        if "--dias" in argv:
+            try:
+                dias = int(argv[argv.index("--dias") + 1])
+            except Exception:
+                dias = 3
+        r = limpiar_temporales(dias=dias, incluir_papelera=("--sin-papelera" not in argv))
+        print(json.dumps(r, ensure_ascii=False, indent=1))
+        return 0
+    if cmd == "desinstalar":
+        if len(argv) < 3:
+            print("Uso: optimizador_pc.py desinstalar \"Nombre de la app\"")
+            return 2
+        ok, msg = desinstalar_app(" ".join(argv[2:]))
+        print(msg)
+        return 0 if ok else 1
+    if cmd == "boost":
+        try:
+            import booster_pc as _bp
+            print(json.dumps(_bp.boost_pc_completo(), ensure_ascii=False, indent=1))
+        except Exception:
+            print(json.dumps(boost_pc(), ensure_ascii=False, indent=1))
+        return 0
+    if cmd == "restaurar-boost":
+        try:
+            import booster_pc as _bp
+            print(json.dumps(_bp.restaurar_boost_pc(), ensure_ascii=False, indent=1))
+        except Exception as e:
+            print("Error:", e)
+        return 0
+    if cmd == "juegos":
+        try:
+            import booster_pc as _bp
+            for j in _bp.listar_juegos_pc():
+                print(f"[{j['origen']}] {j['nombre']}: {j['exe']}")
+        except Exception as e:
+            print("Error:", e)
+        return 0
+    if cmd == "ping":
+        try:
+            import booster_pc as _bp
+            print(json.dumps(_bp.medir_ping(argv[2] if len(argv) > 2 else "8.8.8.8"), ensure_ascii=False))
+        except Exception as e:
+            print("Error:", e)
+        return 0
+    if cmd == "android":
+        sub = (argv[2] if len(argv) > 2 else "estado").lower()
+        if sub == "estado":
+            print(json.dumps(android_estado(), ensure_ascii=False, indent=1))
+            return 0
+        if sub == "procesos":
+            for p in android_procesos():
+                print(f"{p['rss_mb']:>8.1f} MB  {p['paquete']}  (PIDs {','.join(str(x) for x in p['pids'][:5])})")
+            return 0
+        if sub == "boost":
+            print(json.dumps(android_boost(), ensure_ascii=False, indent=1))
+            return 0
+        if sub == "restaurar":
+            print("Animaciones restauradas" if android_restaurar_animaciones() else "No se pudo")
+            return 0
+        if sub == "abrir" and len(argv) > 3:
+            print("Abriendo..." if android_abrir_app(None, argv[3]) else "No se pudo abrir")
+            return 0
+        print("Uso: android [estado|procesos|boost|restaurar|abrir <paquete>]")
+        return 0
+    print(__doc__)
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+    raise SystemExit(_cli(sys.argv))

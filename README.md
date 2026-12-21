@@ -1,0 +1,119 @@
+# MACRA — Optimizador y Booster para Android + PC 🚀
+
+MACRA es una app (Android) + programa de escritorio (Windows) para **limpiar apps que no usas, liberar espacio y boostear el rendimiento antes de jugar** en cualquier juego.
+
+> Hecho con cariño para Yosef Martinez. Sin mods raros, sin root, sin "boosters milagro".
+
+![Booster Android](docs/screenshots/android_booster.png)
+
+## ✨ Qué hace
+
+### 📱 MACRA Mobile (Android 8.0+)
+- **🏠 Inicio:** RAM, almacenamiento, batería/temperatura, apps instaladas y accesos rápidos.
+- **📦 Apps:** lista de apps con tamaño y última vez que las usaste; filtros **Grandes (+100 MB)**, **Sin usar +30 días**, **De usuario**, **Todas**. Desinstala con la ventana de confirmación de Android. Las apps de sistema no se tocan.
+- **🚀 Booster (para juegos):**
+  - Lista tus **juegos instalados** con botón **“Boost + Jugar”**: aplica el boost y abre el juego.
+  - **⚡ BOOST AHORA**: pide a Android cerrar apps de usuario en segundo plano (hasta 97 apps revisadas), limpia la caché de MACRA y **apaga las animaciones del sistema** (`window/transition/animator scale = 0`).
+  - **Cerrar** apps usadas en las últimas horas que ya no tienes abiertas.
+  - **Restaurar animaciones** a 1.0 cuando quieras.
+  - Resultado del boost: RAM liberada, apps revisadas, estado de animaciones.
+- **🎮 Guía:** qué sí funciona para FPS, ping y calor; advertencias sobre mods/GFX/boosters de TikTok.
+
+### 🖥️ MACRA PC (Windows, `.exe`)
+- **Apps instaladas:** 140+ apps con tamaño, fecha de instalación y editor; desinstala con confirmación (usa el desinstalador oficial).
+- **Arranque / Inicio:** programas que arrancan con Windows; quítalos del arranque **con respaldo** y restáuralos después.
+- **Rendimiento:** CPU, RAM, disco, uptime y procesos que más RAM consumen; puedes cerrar procesos (protegidos los del sistema).
+- **⚡ Boost PC (todo):** un clic aplica todo lo que sí sirve para quitar lag y acelerar renderizado/juegos, **con respaldo para restaurar**:
+  - Plan de energía **Alto rendimiento** (guarda tu plan anterior).
+  - **Modo Juego** activado y **Game DVR / captura en segundo plano apagados** (menos overhead al renderizar).
+  - **Transparencias** de Windows apagadas (menos carga de GPU/CPU en el escritorio).
+  - **Aceleración del mouse desactivada** (apuntado más preciso en shooters).
+  - **Perfil multimedia para juegos**: `NetworkThrottlingIndex`, `SystemResponsiveness`, prioridad GPU/CPU y categoría High/SFIO (estos piden admin; botón **“Ejecutar como administrador”**).
+  - **Recorte de RAM** de procesos no esenciales (EmptyWorkingSet).
+  - Botón **Restaurar boost PC** deja todo como estaba.
+- **Renderizado por juego:** detecta juegos/apps de **Steam, Epic y Riot** (y puedes **Agregar .exe...** de cualquier juego). Botón **🚀 Boost + Jugar**: aplica el boost, **fuerza la GPU de alto rendimiento** para ese `.exe` (`UserGpuPreferences → GpuPreference=2`) y lo abre. También **Forzar GPU alta** / **Quitar GPU alta** por separado.
+- **Red / ping:** botón **Medir ping** (Google 8.8.8.8 y Cloudflare 1.1.1.1: promedio, mín, máx y pérdida) y **Vaciar DNS** (admin). Para ping bajo de verdad: cable o Wi-Fi 5 GHz, cerrar descargas, y si usas ExitLag/GearUp que sea solo con ruta probada; ningún programa “mágico” baja la latencia de tu ISP.
+- **Boost Android por USB (ADB):** pestaña aparte, con el cel conectado y Depuración USB activada: muestra RAM/almacenamiento/batería y las apps de usuario con proceso vivo; **cierra apps en segundo plano con `force-stop` real**, apaga animaciones y limpia cachés del sistema (`pm trim-caches`). También puedes cerrar apps seleccionadas. Incluye `adb` dentro del `.exe`.
+- **Limpiar:** borra temporales de más de 3 días y vacía la papelera. No toca documentos personales.
+
+### 🍎 iPhone
+Apple no permite que una app liste ni desinstale otras apps. La app incluye una guía para limpiar desde *Ajustes → General → Almacenamiento del iPhone*.
+
+## ⬇️ Descargas
+
+Ve a la pestaña **[Releases](../../releases/latest)**:
+
+| Archivo | Para qué |
+|---|---|
+| `MACRA_PC.exe` | Programa de escritorio Windows (doble clic, no requiere instalar nada) |
+| `MACRA_Mobile.apk` | App Android (activar "instalar apps desconocidas") |
+
+## 📲 Instalación Android
+
+1. Pasa `MACRA_Mobile.apk` al celular e instálalo.
+2. Al abrirlo, concede **Acceso al uso** (Ajustes → Acceso especial → Acceso al uso → MACRA Mobile).
+3. *(Opcional, recomendado)* Conecta el cel a la PC por USB con **Depuración USB** activada y corre una vez:
+   ```bat
+   adb shell pm grant com.macra.mobile android.permission.WRITE_SECURE_SETTINGS
+   adb shell appops set com.macra.mobile GET_USAGE_STATS allow
+   ```
+   Sin eso, el boost en el cel sí cierra apps en 2º plano y limpia caché, pero no puede apagar animaciones. El **Boost Android del `.exe`** hace el `force-stop` real y no necesita ese permiso.
+
+## 🔧 Compilar desde código
+
+### APK
+Requisitos: JDK 17, Android SDK build-tools 35 + platform android-35 (en `C:\MACRA\tools\android-sdk` por defecto) y Python 3.
+
+```bat
+python android\build_apk.py
+```
+Salida: `mobile_app\MACRA_Mobile.apk` (firmada con `macra_debug.keystore`; sirve para uso personal).
+
+### EXE
+```bat
+pip install -r pc\requirements.txt
+python -m PyInstaller --onefile --windowed --name MACRA_PC --icon assets\macra.ico --hidden-import booster_pc --collect-submodules psutil --add-binary "adb.exe;." --add-binary "AdbWinApi.dll;." --add-binary "AdbWinUsbApi.dll;." pc\macra_pc_app.py
+```
+
+### CLI de MACRA PC
+```bat
+python pc\optimizador_pc.py panel
+python pc\optimizador_pc.py estado
+python pc\optimizador_pc.py apps --grandes 20
+python pc\optimizador_pc.py candidatas
+python pc\optimizador_pc.py inicio
+python pc\optimizador_pc.py boost
+python pc\optimizador_pc.py restaurar-boost
+python pc\optimizador_pc.py juegos
+python pc\optimizador_pc.py ping 8.8.8.8
+python pc\optimizador_pc.py android estado
+python pc\optimizador_pc.py android procesos
+python pc\optimizador_pc.py android boost
+python pc\optimizador_pc.py limpiar --dias 3
+```
+
+## 🔒 Seguridad y límites reales
+
+- **Nada se desinstala ni se cierra sin confirmación** (ventana de MACRA o confirmación del propio Android).
+- No pide root, ni accesibilidad, ni permisos de administrador de dispositivos.
+- En Android sin root/ADB una app **no puede forzar** a otra a cerrarse por completo; el boost local solo *pide* al sistema cerrar procesos en segundo plano. El cierre forzado real (`am force-stop`) se hace con **MACRA PC por USB (ADB)**.
+- Los “boosters/GFX/mod” de TikTok no dan FPS mágicos; lo que sí ayuda: menos apps en 2º plano, animaciones apagadas, plan de energía alto rendimiento, Game DVR apagado, GPU de alto rendimiento para el juego, espacio libre, buen Wi-Fi/cable y temperaturas bajas.
+- En PC los ajustes de `HKCU` se aplican sin admin; los de `HKLM` (perfil multimedia y prioridades de juegos) requieren el botón **“Ejecutar como administrador”**. Todo se guarda en `respaldos_pc/boost_pc_snapshot.json` y se revierte con **Restaurar boost PC**.
+- `macra_debug.keystore` es una firma de depuración para uso personal; para publicar en Play Store habría que firmar con una keystore propia.
+- `powershell`/ADB: la primera vez el cel muestra “¿Permitir depuración USB?” — hay que aceptar.
+
+## 📸 Capturas
+
+| Inicio | Booster |
+|---|---|
+| ![Inicio](docs/screenshots/android_inicio.png) | ![Booster](docs/screenshots/android_booster.png) |
+
+| Resultado boost | PC (Boost Android USB) |
+|---|---|
+| ![Resultado](docs/screenshots/android_booster_resultado.png) | ![PC](docs/screenshots/pc_boost.png) |
+
+![Boost PC](docs/screenshots/pc_boost_pc.png)
+
+## 📄 Licencia
+
+MIT © 2026 Yosef Martinez

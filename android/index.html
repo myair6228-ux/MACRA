@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MACRA Mobile</title>
+<style>
+  :root{
+    --bg:#0b0d12; --card:#151925; --card2:#1b2130; --line:#232a3d;
+    --txt:#e8edf5; --dim:#8b98ad; --cyan:#00e5ff; --pink:#ff2d78; --green:#22c55e;
+    --yellow:#facc15; --red:#ef4444; --blue:#3b82f6;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--txt);
+    font-family:-apple-system,"Segoe UI",Roboto,system-ui,sans-serif;font-size:15px}
+  body{padding-bottom:78px}
+  header{position:sticky;top:0;z-index:5;background:linear-gradient(180deg,#0b0d12 70%,rgba(11,13,18,.85));
+    padding:14px 16px 8px}
+  .brand{display:flex;align-items:center;gap:8px}
+  .brand b{font-size:19px;letter-spacing:.3px}
+  .brand b span{color:var(--cyan)}
+  .brand small{color:var(--dim);font-size:11px;margin-left:auto}
+  main{padding:6px 14px 12px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+  .card h3{margin:0 0 10px;font-size:13px;color:var(--dim);text-transform:uppercase;letter-spacing:.8px}
+  .meters{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .meter{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:12px}
+  .meter .lbl{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.6px}
+  .meter .val{font-size:21px;font-weight:800;margin:4px 0 6px}
+  .meter .val small{font-size:12px;font-weight:600;color:var(--dim)}
+  .bar{height:7px;border-radius:99px;background:#0d1018;overflow:hidden}
+  .bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--cyan),var(--blue))}
+  .bar.warn i{background:linear-gradient(90deg,var(--yellow),#f97316)}
+  .bar.bad i{background:linear-gradient(90deg,#f97316,var(--red))}
+  .fine{font-size:11px;color:var(--dim);margin-top:6px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:12px;
+    padding:12px 14px;font-weight:700;font-size:14px;color:#fff;background:var(--card2);
+    border:1px solid var(--line);cursor:pointer;width:100%;margin-top:8px}
+  .btn.primary{background:linear-gradient(90deg,#0891b2,#2563eb);border:0}
+  .btn.green{background:linear-gradient(90deg,#15803d,#22c55e);border:0}
+  .btn.red{background:linear-gradient(90deg,#b91c1c,#ef4444);border:0}
+  .btn.ghost{background:transparent}
+  .btn.big{font-size:17px;padding:16px 14px;border-radius:16px}
+  .btn:active{transform:scale(.985)}
+  .row{display:flex;gap:8px}
+  .row .btn{margin-top:8px}
+  .banner{display:flex;gap:10px;align-items:center;background:#2a1a0a;border:1px solid #7c4a12;
+    color:#fde68a;border-radius:14px;padding:12px;margin-bottom:12px;font-size:13px}
+  .banner b{display:block;font-size:14px}
+  .banner .btn{width:auto;margin:0;padding:9px 12px;background:#b45309;border:0;flex-shrink:0}
+  .chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex:0 0 auto;border:1px solid var(--line);background:var(--card);color:var(--dim);
+    border-radius:99px;padding:8px 13px;font-size:13px;font-weight:600}
+  .chip.on{background:rgba(0,229,255,.12);border-color:var(--cyan);color:var(--cyan)}
+  input[type=search]{width:100%;background:var(--card);border:1px solid var(--line);color:var(--txt);
+    border-radius:12px;padding:12px 14px;font-size:15px;outline:none;margin-bottom:10px}
+  input[type=search]::placeholder{color:#5b6880}
+  .app{display:flex;align-items:center;gap:11px;padding:11px 12px;background:var(--card);
+    border:1px solid var(--line);border-radius:14px;margin-bottom:8px}
+  .ico{width:40px;height:40px;border-radius:11px;flex-shrink:0;display:flex;align-items:center;justify-content:center;
+    font-weight:800;font-size:17px;color:#0b0d12;background:linear-gradient(135deg,var(--cyan),#7c3aed)}
+  .ico.game{background:linear-gradient(135deg,#f97316,#ff2d78)}
+  .app .info{flex:1;min-width:0}
+  .app .name{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .app .meta{font-size:11.5px;color:var(--dim);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .app .meta .sz{color:var(--cyan);font-weight:700}
+  .app .meta .unused{color:var(--yellow);font-weight:700}
+  .del{border:0;background:linear-gradient(90deg,#b91c1c,#ef4444);color:#fff;font-weight:700;font-size:12.5px;
+    padding:9px 11px;border-radius:11px;flex-shrink:0}
+  .play{border:0;background:linear-gradient(90deg,#7c3aed,#2563eb);color:#fff;font-weight:700;font-size:12.5px;
+    padding:9px 11px;border-radius:11px;flex-shrink:0}
+  .close-b{border:0;background:#334155;color:#fff;font-weight:700;font-size:12.5px;
+    padding:9px 11px;border-radius:11px;flex-shrink:0}
+  .sysbadge{font-size:10.5px;color:var(--dim);border:1px solid var(--line);border-radius:8px;padding:5px 7px;flex-shrink:0}
+  .empty{color:var(--dim);text-align:center;padding:22px 10px;font-size:13px}
+  .tip{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 13px;margin-bottom:9px;font-size:13.5px;line-height:1.45}
+  .tip b{color:var(--cyan)}
+  .tip.warn{border-color:#7c4a12;background:#1d150a}
+  .tip.warn b{color:var(--yellow)}
+  nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:rgba(15,18,26,.96);
+    backdrop-filter:blur(10px);border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+  nav button{flex:1;background:none;border:0;color:var(--dim);font-size:11px;font-weight:700;
+    display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 0;border-radius:12px}
+  nav button .ic{font-size:19px;line-height:1}
+  nav button.on{color:var(--cyan)}
+  .toast{position:fixed;left:14px;right:14px;bottom:88px;background:#1e293b;border:1px solid var(--cyan);
+    color:var(--txt);padding:12px 14px;border-radius:14px;font-size:13px;z-index:20;display:none;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+  .big{font-size:30px;font-weight:800;line-height:1.1;margin:4px 0}
+  .big small{font-size:13px;font-weight:600;color:var(--dim)}
+  .hero{background:linear-gradient(160deg,#161c2e 0%,#0e1526 60%,#1a1030 100%);border:1px solid #2b3a5e;border-radius:18px;padding:16px;margin-bottom:12px}
+  .hero .tag{font-size:11px;font-weight:800;letter-spacing:1.2px;color:var(--cyan);text-transform:uppercase}
+  .res{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+  .res .box{background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:12px;padding:9px 10px}
+  .res .box .k{font-size:10.5px;color:var(--dim);text-transform:uppercase;letter-spacing:.5px}
+  .res .box .v{font-size:16px;font-weight:800;margin-top:2px}
+  .res .box .v.good{color:var(--green)}
+  .res .box .v.warn{color:var(--yellow)}
+  .state{font-size:12px;color:var(--dim);margin-top:10px;line-height:1.5}
+  .state b{color:var(--txt)}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div style="font-size:20px">🤖</div>
+    <b>MACRA <span>Mobile</span></b>
+    <small id="dev"></small>
+  </div>
+</header>
+
+<main id="view"></main>
+
+<nav>
+  <button data-tab="inicio" class="on"><span class="ic">🏠</span>Inicio</button>
+  <button data-tab="apps"><span class="ic">📦</span>Apps</button>
+  <button data-tab="booster"><span class="ic">🚀</span>Booster</button>
+  <button data-tab="guia"><span class="ic">🎮</span>Guía</button>
+</nav>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  const nat = window.MacraNative || null;
+  const S = { tab:"inicio", estado:null, estadoBooster:null, apps:[], permiso:false, filtro:"grandes", q:"",
+              carga:true, juegos:[], juegosCarga:true, boost:null, ocupado:false };
+  const $ = (s, r) => (r||document).querySelector(s);
+  const view = $("#view");
+
+  function toast(t){ const el=$("#toast"); el.textContent=t; el.style.display="block"; clearTimeout(el._t); el._t=setTimeout(()=>el.style.display="none", 4200); }
+  function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+  function mb(b){ return (b/1048576); }
+  function fmtMB(m){ return m>=1024 ? (m/1024).toFixed(2)+" GB" : Math.round(m)+" MB"; }
+  function hace(ts){
+    if(!ts) return "";
+    const d = Date.now() - ts;
+    if(d < 0) return "hoy";
+    const h = d/3600000;
+    if(h < 1) return "hace minutos";
+    if(h < 24) return "hace " + Math.round(h) + " h";
+    const dias = Math.round(h/24);
+    if(dias < 30) return "hace " + dias + " día" + (dias===1?"":"s");
+    const meses = Math.round(dias/30);
+    return "hace " + meses + " mes" + (meses===1?"":"es");
+  }
+  function initials(n){
+    n = (n||"?").trim(); const parts = n.split(/\s+/);
+    return ((parts[0]||"?")[0] + (parts[1]?parts[1][0]:"")).toUpperCase();
+  }
+
+  function cargarEstado(render){
+    try{
+      if(nat){
+        S.estado = JSON.parse(nat.estado());
+        S.estadoBooster = JSON.parse(nat.estadoBooster());
+        S.permiso = !!S.estado.permisoUso;
+      }
+    }catch(e){ S.estado = S.estado || null; }
+    if(render!==false) pintar();
+  }
+  function cargarApps(render){
+    try{
+      if(nat){
+        const j = JSON.parse(nat.listarApps());
+        if(Array.isArray(j)) S.apps = j.sort((a,b)=> b.bytes - a.bytes);
+        else S.apps = [];
+      }
+    }catch(e){ S.apps = []; }
+    S.carga = false;
+    if(render!==false) pintar();
+  }
+  function cargarJuegos(render){
+    try{
+      if(nat){
+        const j = JSON.parse(nat.juegos());
+        S.juegos = Array.isArray(j) ? j.sort((a,b)=> a.nombre.localeCompare(b.nombre)) : [];
+      }
+    }catch(e){ S.juegos = []; }
+    S.juegosCarga = false;
+    if(render!==false) pintar();
+  }
+
+  window.MacraAcciones = {
+    setTab(t){
+      S.tab = t;
+      document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on", b.dataset.tab===t));
+      pintar(); window.scrollTo(0,0);
+      if(t==="booster" && !S.juegos.length) cargarJuegos(true);
+    },
+    setFiltro(f){ S.filtro = f; pintar(); },
+
+    boost(){
+      if(!nat || S.ocupado) return;
+      S.ocupado = true;
+      toast("⚡ Boosteando… cerrando apps en segundo plano");
+      setTimeout(()=>{
+        try{
+          const r = JSON.parse(nat.boost());
+          S.boost = r;
+          cargarEstado(false);
+          S.ocupado = false;
+          pintar();
+          toast(r.error ? ("No se pudo: " + r.error) : ("⚡ Boost aplicado: revisé " + r.appsCerradas + " apps en 2º plano" + (r.animacionesOk?" y apagué animaciones":"") + (r.liberadoMb>0 ? (", liberé " + r.liberadoMb + " MB") : "")));
+        }catch(e){ S.ocupado=false; toast("Error en boost: " + e); }
+      }, 120);
+    },
+
+    boostYJugar(pkg, nombre){
+      if(!nat || S.ocupado) return;
+      S.ocupado = true;
+      toast("🚀 Boosteando antes de abrir " + nombre + "…");
+      setTimeout(()=>{
+        try{
+          const r = JSON.parse(nat.boost());
+          S.boost = r; S.ocupado = false;
+          try{ cargarEstado(false); }catch(e){}
+          toast("⚡ Boost listo. Abriendo " + nombre + "…");
+          setTimeout(()=>{ try{ nat.abrirJuego(pkg); }catch(e){} }, 500);
+        }catch(e){ S.ocupado=false; toast("Error: " + e); }
+      }, 150);
+    },
+
+    restaurarAnim(){
+      if(!nat) return;
+      try{
+        const r = JSON.parse(nat.restaurarAnimaciones());
+        S.estadoBooster = JSON.parse(nat.estadoBooster());
+        pintar();
+        toast(r.ok ? "♻️ Animaciones restauradas a lo normal" : "No tengo permiso para cambiar animaciones (conecta por USB y concede WRITE_SECURE_SETTINGS)");
+      }catch(e){ toast("Error: " + e); }
+    },
+
+    cerrarApp(pkg, nombre){
+      if(!nat) return;
+      try{
+        const r = nat.cerrarApp(pkg);
+        if(r==="ok") toast("🧹 Le pedí a Android cerrar " + nombre);
+        else if(r==="sistema") toast("Esa es app de sistema, no la cierro");
+        else toast("No se pudo cerrar " + nombre);
+        cargarEstado(true);
+      }catch(e){ toast("Error: " + e); }
+    },
+
+    permiso(){ if(nat) nat.abrirPermisoUso(); },
+    ajustesApps(){ if(nat) nat.abrirAjustesApps(); },
+    ajustesAlmacenamiento(){ if(nat) nat.abrirAjustesAlmacenamiento(); },
+    ajustesDesarrollador(){ if(nat) nat.abrirAjustesDesarrollador(); },
+    desinstalar(pkg, nombre){
+      if(!nat) return;
+      if(confirm("¿Desinstalar " + nombre + "?\n\nAndroid te pedirá confirmar en su propia ventana.")){
+        nat.desinstalar(pkg);
+      }
+    }
+  };
+
+  function barClase(p){ return p>=90?"bad":(p>=75?"warn":""); }
+
+  // ---------------------------------------------------------------- INICIO
+  function vistaInicio(){
+    const e = S.estado;
+    if(!e){
+      return `<div class="card"><div class="empty">No se pudo leer el estado del teléfono.<br>MACRA Mobile necesita abrirse como app en tu Android.</div></div>`;
+    }
+    const ramP = e.ramPct||0, almP = e.almacenamientoPct||0;
+    const top = S.apps.filter(a=>!a.sistema).slice(0,5);
+    return `
+    ${ !S.permiso ? `<div class="banner"><div><b>Activa el permiso de uso</b>Para ver cuándo usaste cada app y detectar las que ya no usas.</div>
+        <button class="btn" onclick="MacraAcciones.permiso()">Activar</button></div>` : ``}
+    <div class="meters">
+      <div class="meter">
+        <div class="lbl">Memoria RAM</div>
+        <div class="val">${ramP}% <small>${e.ramLibreMb} MB libres</small></div>
+        <div class="bar ${barClase(ramP)}"><i style="width:${ramP}%"></i></div>
+      </div>
+      <div class="meter">
+        <div class="lbl">Almacenamiento</div>
+        <div class="val">${almP}% <small>${e.almacenamientoLibreGb} GB libres</small></div>
+        <div class="bar ${barClase(almP)}"><i style="width:${almP}%"></i></div>
+      </div>
+      <div class="meter">
+        <div class="lbl">Batería</div>
+        <div class="val">${e.bateriaPct>=0?e.bateriaPct+"%":"—"} <small>${e.cargando?"cargando":"descargando"}</small></div>
+        <div class="bar"><i style="width:${Math.max(0,e.bateriaPct||0)}%;background:linear-gradient(90deg,#16a34a,#84cc16)"></i></div>
+        ${ e.bateriaTempC>0 ? `<div class="fine">Temperatura: ${e.bateriaTempC} °C${e.bateriaTempC>=40?" (caliente)":""}</div>` : ``}
+      </div>
+      <div class="meter">
+        <div class="lbl">Apps instaladas</div>
+        <div class="val">${S.apps.length || e.appsTotal || "—"} <small>${S.apps.filter(a=>!a.sistema).length} de usuario</small></div>
+        <div class="fine">Android ${esc(e.android)} · ${esc(e.modelo)}</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Acciones rápidas</h3>
+      <button class="btn primary big" onclick="MacraAcciones.setTab('booster')">🚀 BOOSTER PARA JUEGOS</button>
+      <div class="row">
+        <button class="btn" onclick="MacraAcciones.boost()">⚡ Boost rápido</button>
+        <button class="btn" onclick="MacraAcciones.ajustesApps()">⚙️ Ajustes de apps</button>
+      </div>
+      <div class="row">
+        <button class="btn" onclick="MacraAcciones.ajustesAlmacenamiento()">💾 Almacenamiento</button>
+        <button class="btn" onclick="MacraAcciones.ajustesDesarrollador()">🛠️ Opciones desarrollador</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Apps de usuario más pesadas</h3>
+      ${ top.length ? top.map(a=>filaApp(a)).join("") : `<div class="empty">${S.carga?"Cargando apps…":"Sin apps de usuario."}</div>` }
+      <button class="btn ghost" onclick="MacraAcciones.setTab('apps')">Ver todas las apps →</button>
+    </div>`;
+  }
+
+  // ---------------------------------------------------------------- APPS
+  function filaApp(a){
+    const m = mb(a.bytes);
+    const sinUso = S.permiso && a.ultimoUso && (Date.now()-a.ultimoUso) > 30*86400000;
+    const uso = a.ultimoUso ? hace(a.ultimoUso) : (S.permiso ? "Sin registro de uso" : "");
+    const nomJs = esc(a.nombre).replace(/'/g, "\\'");
+    return `<div class="app">
+      <div class="ico">${esc(initials(a.nombre))}</div>
+      <div class="info">
+        <div class="name">${esc(a.nombre)}</div>
+        <div class="meta"><span class="sz">${fmtMB(m)}</span>${uso ? ' · <span class="'+(sinUso?'unused':'')+'">'+uso+'</span>' : ''}</div>
+      </div>
+      ${ a.sistema ? `<span class="sysbadge">Sistema</span>` :
+        `<button class="del" onclick="MacraAcciones.desinstalar('${esc(a.paquete)}', '${nomJs}')">Desinstalar</button>` }
+    </div>`;
+  }
+
+  function appsFiltradas(){
+    const q = S.q.trim().toLowerCase();
+    let lista = S.apps.slice();
+    if(S.filtro==="usuario") lista = lista.filter(a=>!a.sistema);
+    else if(S.filtro==="grandes") lista = lista.filter(a=>mb(a.bytes) >= 100);
+    else if(S.filtro==="viejas"){
+      const lim = Date.now() - 30*86400000;
+      lista = lista.filter(a=>!a.sistema && S.permiso && a.ultimoUso && a.ultimoUso < lim);
+      lista.sort((a,b)=> a.ultimoUso - b.ultimoUso);
+    }
+    if(q) lista = lista.filter(a=> a.nombre.toLowerCase().includes(q) || a.paquete.toLowerCase().includes(q));
+    if(S.filtro!=="viejas") lista.sort((a,b)=> b.bytes - a.bytes);
+    return lista;
+  }
+
+  function vistaApps(){
+    const lista = appsFiltradas();
+    const chips = [["grandes","Grandes (+100 MB)"],["viejas","Sin usar +30 días"],["usuario","De usuario"],["todas","Todas"]];
+    return `
+    ${ !S.permiso ? `<div class="banner"><div><b>Sin permiso de uso</b>Actívalo para saber cuáles no usas desde hace más de 30 días.</div>
+        <button class="btn" onclick="MacraAcciones.permiso()">Activar</button></div>` : ``}
+    <input id="buscar" type="search" placeholder="Buscar app…" value="${esc(S.q)}"
+      oninput="(function(v){ window.__q(v); })(this.value)">
+    <div class="chips">${chips.map(([k,t])=>`<button class="chip ${S.filtro===k?'on':''}" onclick="MacraAcciones.setFiltro('${k}')">${t}</button>`).join("")}</div>
+    ${ S.filtro==="viejas" && S.permiso ? `<div class="fine" style="margin-bottom:8px">Ordenadas por la que llevas más tiempo sin abrir.</div>` : ``}
+    ${ S.carga ? `<div class="empty">Leyendo apps instaladas…</div>` : (lista.length ? lista.map(a=>filaApp(a)).join("") : `<div class="empty">No hay apps con este filtro.<br>Prueba con “Todas”.</div>`)}
+    <div class="fine" style="text-align:center;padding:8px 6px 4px">Android siempre te pide confirmar antes de desinstalar. Las apps de sistema no se pueden quitar.</div>`;
+  }
+
+  // ---------------------------------------------------------------- BOOSTER
+  function vistaBooster(){
+    const e = S.estado, eb = S.estadoBooster || {};
+    const r = S.boost;
+    const anim = eb.animaciones==null ? null : Number(eb.animaciones);
+    const animOff = anim !== null && anim < 0.5;
+    const escritura = !!eb.escrituraOk;
+
+    const bg = S.apps.filter(a=>!a.sistema && a.ultimoUso && (Date.now()-a.ultimoUso) < 12*3600000)
+      .sort((a,b)=> b.ultimoUso - a.ultimoUso).slice(0,10);
+
+    let juegosHtml;
+    if(S.juegosCarga) juegosHtml = `<div class="empty">Buscando juegos instalados…</div>`;
+    else if(!S.juegos.length) juegosHtml = `<div class="empty">No encontré juegos con categoría “Juego” en este celular.<br>Puedes usar “⚡ BOOST AHORA” y abrir tu juego manualmente.</div>`;
+    else juegosHtml = S.juegos.map(g=>`
+      <div class="app">
+        <div class="ico game">${esc(initials(g.nombre))}</div>
+        <div class="info">
+          <div class="name">${esc(g.nombre)}</div>
+          <div class="meta"><span class="sz">${fmtMB(mb(g.bytes))}</span></div>
+        </div>
+        <button class="play" onclick="MacraAcciones.boostYJugar('${esc(g.paquete)}', '${esc(g.nombre).replace(/'/g,"\\'")}')">🚀 Boost + Jugar</button>
+      </div>`).join("");
+
+    return `
+    <div class="hero">
+      <div class="tag">🎮 Booster para juegos</div>
+      <div class="big">${e?e.ramPct:0}% <small>RAM usada · ${e?e.ramLibreMb:"—"} MB libres</small></div>
+      <div class="fine" style="margin-top:0">Un tap: cierra apps en 2º plano, limpia caché de MACRA y apaga animaciones del sistema antes de jugar.</div>
+      <button class="btn primary big" onclick="MacraAcciones.boost()">⚡ BOOST AHORA</button>
+      <div class="row">
+        <button class="btn ghost" onclick="MacraAcciones.restaurarAnim()">♻️ Restaurar animaciones</button>
+        <button class="btn ghost" onclick="MacraAcciones.boost()">🔁 Re-boost</button>
+      </div>
+      <div class="state">
+        Animaciones: <b>${anim===null?"—":(animOff?"apagadas ✅":"normales ("+anim+")")}</b> ·
+        Ajustes del sistema: <b>${escritura?"con permiso ✅":"sin permiso"}</b>
+        ${ !escritura ? `<br><span style="color:#fde68a">Para que el boost apague animaciones: conecta el cel a la PC por USB una vez y corre <code>adb shell pm grant com.macra.mobile android.permission.WRITE_SECURE_SETTINGS</code>. Mientras tanto el boost sí cierra apps y limpia caché.</span>` : `` }
+      </div>
+    </div>
+
+    ${ r ? `<div class="card" style="border-color:#1f4d3a">
+      <h3>Resultado del último boost</h3>
+      <div class="res" style="margin-top:0">
+        <div class="box"><div class="k">RAM liberada</div><div class="v good">${r.liberadoMb} MB</div></div>
+        <div class="box"><div class="k">RAM ahora</div><div class="v">${r.ramAntesPct}% → ${r.ramDespuesPct}%</div></div>
+        <div class="box"><div class="k">Apps revisadas en 2º plano</div><div class="v">${r.appsCerradas}</div></div>
+        <div class="box"><div class="k">Animaciones</div><div class="v ${r.animacionesOk?'good':'warn'}">${r.animacionesOk?"apagadas":"sin permiso"}</div></div>
+        <div class="box"><div class="k">Caché MACRA</div><div class="v">${r.cacheMb} MB</div></div>
+        <div class="box"><div class="k">Libre</div><div class="v">${r.ramLibreMb} MB</div></div>
+      </div>
+      <div class="fine">Android no deja que una app fuerce a otra a cerrarse por completo (eso solo con root o ADB): le pedimos al sistema que cierre las de segundo plano y muchas veces no libera RAM al instante. Para cierre forzado real conecta el cel a la PC por USB y usa el botón <b>“Boost Android”</b> de MACRA PC (el .exe): ahí sí se cierran de golpe.</div>
+    </div>` : `` }
+
+    <div class="card">
+      <h3>Juegos instalados</h3>
+      ${juegosHtml}
+      <div class="fine">“Boost + Jugar” cierra apps en 2º plano, apaga animaciones y luego abre el juego.</div>
+    </div>
+
+    <div class="card">
+      <h3>Abiertas en las últimas horas</h3>
+      ${ bg.length ? bg.map(a=>`
+        <div class="app">
+          <div class="ico">${esc(initials(a.nombre))}</div>
+          <div class="info">
+            <div class="name">${esc(a.nombre)}</div>
+            <div class="meta">${hace(a.ultimoUso)} · <span class="sz">${fmtMB(mb(a.bytes))}</span></div>
+          </div>
+          <button class="close-b" onclick="MacraAcciones.cerrarApp('${esc(a.paquete)}', '${esc(a.nombre).replace(/'/g,"\\'")}')">Cerrar</button>
+        </div>`).join("") : `<div class="empty">${S.carga?"Cargando…":"No hay apps de usuario usadas en las últimas 12 h."}</div>` }
+      <div class="fine">Estas apps se usaron hace poco; si ya no las tienes abiertas, “Cerrar” le pide a Android terminar sus procesos en segundo plano.</div>
+    </div>`;
+  }
+
+  // ---------------------------------------------------------------- GUIA
+  function vistaGuia(){
+    return `
+    <div class="card"><h3>Booster: cómo sacarle jugo</h3>
+      <div class="tip"><b>1. Antes de jugar:</b> pestaña <b>🚀 Booster</b> → “Boost + Jugar” en tu juego, o “⚡ BOOST AHORA” y luego abres el juego. Eso cierra apps en segundo plano, apaga animaciones y limpia caché de MACRA.</div>
+      <div class="tip"><b>2. Quita lo que no usas:</b> en Apps filtra “Sin usar +30 días” y desinstala lo que ya no ocupas. Eso libera almacenamiento y evita que apps viejas se actualicen o corran en segundo plano.</div>
+      <div class="tip"><b>3. Juegos:</b> baja calidad de gráficos dentro del juego, y no juegues mientras carga. El calor baja los FPS: juega sin funda y en lugar ventilado.</div>
+      <div class="tip"><b>4. Ping:</b> usa Wi‑Fi de 5 GHz cerca del módem o datos móviles estables. Cierra descargas/streaming mientras juegas.</div>
+      <div class="tip"><b>5. Batería:</b> modo ahorro solo cuando no juegues; con juego rinde menos. Carga con el cargador original.</div>
+    </div>
+    <div class="card"><h3>Lo que prometen los TikToks vs. lo real</h3>
+      <div class="tip warn"><b>Mods / GFX / “boosters” milagro:</b> muchas apps de Play Store y mods piden permisos raros (accesibilidad, root) y no dan FPS reales; algunas meten publicidad o spyware. Las que sí funcionan (tipo Shizuku/AXManager o Brevent) necesitan permisos por ADB y en esencia hacen esto: cerrar apps en segundo plano, apagar animaciones y limpiar caché.</div>
+      <div class="tip"><b>PC con cable USB:</b> si conectas el cel a la PC (como ahora), MACRA puede hacer un boost más profundo con ADB: forzar cierre total de apps (force-stop) y aplicar ajustes. Pídeselo a MACRA en el chat de la PC.</div>
+      <div class="tip warn"><b>“Liberar memoria” a cada rato:</b> Android ya cierra apps solo cuando necesita RAM. Hacerlo seguido gasta más batería (las apps se reabren). Úsalo antes de jugar.</div>
+    </div>
+    <div class="card"><h3>iPhone (iOS)</h3>
+      <div class="tip"><b>iOS no permite</b> que una app vea o desinstale otras apps: es regla de Apple. Para limpiar espacio en iPhone ve a <b>Ajustes → General → Almacenamiento del iPhone</b> y elimina apps que no usas o “Descargar” las que quieras conservar. MACRA Mobile en iPhone funciona como guía y asistente, sin borrar apps por ti.</div>
+    </div>`;
+  }
+
+  function pintar(){
+    const e = S.estado;
+    const d = $("#dev"); if(d) d.textContent = e ? (e.modelo||"") : "";
+    if(S.tab==="inicio") view.innerHTML = vistaInicio();
+    else if(S.tab==="apps") view.innerHTML = vistaApps();
+    else if(S.tab==="booster") view.innerHTML = vistaBooster();
+    else view.innerHTML = vistaGuia();
+  }
+
+  window.__q = function(v){ S.q = v; const a = document.activeElement; const pos = (a && a.id==="buscar") ? a.selectionStart : null;
+    pintar(); const inp = $("#buscar"); if(inp){ inp.focus(); try{ inp.setSelectionRange(pos,pos); }catch(e){} } };
+
+  document.querySelectorAll("nav button").forEach(b=> b.addEventListener("click", ()=> MacraAcciones.setTab(b.dataset.tab)));
+
+  document.addEventListener("visibilitychange", ()=>{
+    if(!document.hidden){ cargarEstado(false); cargarApps(true); }
+  });
+
+  // arranque
+  cargarEstado(false);
+  pintar();
+  setTimeout(()=> cargarApps(true), 60);
+  setTimeout(()=> cargarJuegos(true), 500);
+  setInterval(()=>{ if(!document.hidden){ cargarEstado(true); } }, 15000);
+})();
+</script>
+</body>
+</html>
