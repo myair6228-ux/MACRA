@@ -700,6 +700,49 @@ def android_abrir_app(serial, paquete):
     return rc == 0
 
 
+def android_quitar_aviso_playstore(serial=None):
+    """Apaga la verificacion de Play Protect y deja instalar APKs fuera de Play Store por ADB.
+    Equivale a desactivar 'Analizar apps con Play Protect' en el telefono."""
+    s = _serial_o_primero(serial)
+    res = {"ok": False, "cambios": [], "error": None}
+    if not s:
+        res["error"] = "No hay ningun Android conectado por USB."
+        return res
+    pares = [
+        ("package_verifier_enable", "0"),
+        ("verifier_verify_adb_installs", "0"),
+        ("package_verifier_user_consent", "0"),
+    ]
+    for clave, valor in pares:
+        rc, _ = _adb_shell(s, "settings", "put", "global", clave, valor)
+        if rc == 0:
+            res["cambios"].append(f"{clave}={valor}")
+    for pkg in ("com.android.chrome", "com.sec.android.app.myfiles", "com.google.android.packageinstaller", "com.google.android.gms"):
+        rc, _ = _adb_shell(s, "appops", "set", pkg, "REQUEST_INSTALL_PACKAGES", "allow")
+        if rc == 0:
+            res["cambios"].append(f"{pkg}: instalar apps permitido")
+    res["ok"] = len(res["cambios"]) > 0
+    if not res["ok"]:
+        res["error"] = "El telefono no dejo cambiar los ajustes por ADB."
+    return res
+
+
+def android_instalar_apk(ruta_apk, serial=None, actualizar=True):
+    """Instala un APK en el telefono por ADB (no pasa por Play Store ni por 'origenes desconocidos')."""
+    adb = _adb_exe()
+    s = _serial_o_primero(serial)
+    if not adb or not s:
+        return False, "No hay Android conectado por USB (o falta adb)."
+    if not ruta_apk or not os.path.exists(ruta_apk):
+        return False, "No encontre el archivo APK."
+    android_quitar_aviso_playstore(s)
+    cmd = [adb, "-s", s, "install"] + (["-r"] if actualizar else []) + [ruta_apk]
+    rc, out = _run_silencioso(cmd, timeout=180)
+    ok = (rc == 0) and ("Success" in out)
+    msg = "APK instalada en el telefono (sin Play Store)." if ok else ("No se pudo instalar: " + (out or "").strip()[-200:])
+    return ok, msg
+
+
 # ==============================================================================
 # Limpieza segura
 # ==============================================================================
@@ -1507,12 +1550,50 @@ def panel_pc(parent=None, progreso_fn=None):
             lbl_and2.config(text="Animaciones del telefono restauradas." if ok else "No se pudieron restaurar las animaciones.")
         win.after(0, _do)
 
+    def instalar_apk_usb():
+        from tkinter import filedialog
+        if not adb_dispositivos():
+            messagebox.showinfo("MACRA", "Conecta el telefono por USB con Depuracion USB activada para instalar sin Play Store.", parent=win)
+            return
+        inicial = str(Path(__file__).resolve().parent)
+        ruta = filedialog.askopenfilename(title="Elige el APK de MACRA a instalar", parent=win, initialdir=inicial,
+                                          filetypes=[("APK de Android", "*.apk")])
+        if not ruta:
+            return
+        if not messagebox.askyesno("Instalar APK por USB", "¿Instalar/actualizar esta APK en el telefono por USB (ADB)?\n\n" + ruta + "\n\nNo pasa por Play Store ni por el aviso de 'origenes desconocidos'.", parent=win):
+            return
+        def _t():
+            estado("Instalando APK en el telefono...")
+            ok, msg = android_instalar_apk(ruta)
+            estado(msg)
+            win.after(0, lambda: lbl_and2.config(text=msg))
+            hilo(cargar_and)
+        hilo(_t)
+
+    def quitar_aviso_playstore_btn():
+        if not adb_dispositivos():
+            messagebox.showinfo("MACRA", "Conecta el telefono por USB con Depuracion USB activada.", parent=win)
+            return
+        if not messagebox.askyesno("Quitar aviso de Play Store", "¿Apagar la verificacion de Play Protect por ADB en el telefono para que deje instalar APKs fuera de Play Store?\n\nSe puede volver a prender cuando quieras en Play Store > Play Protect.", parent=win):
+            return
+        def _t():
+            estado("Ajustando telefono...")
+            r = android_quitar_aviso_playstore()
+            msg = ("Telefono listo: ya no bloquea APKs fuera de Play Store. " + ", ".join(r["cambios"][:6])) if r["ok"] else (r.get("error") or "No se pudo.")
+            estado(msg)
+            win.after(0, lambda: lbl_and2.config(text=msg))
+        hilo(_t)
+
     bar_b2 = tk.Frame(tab_and, bg=BG)
     bar_b2.pack(fill="x", padx=10, pady=6)
     boton(bar_b2, "Actualizar", "#0277bd", lambda: hilo(cargar_and)).pack(side="right", padx=3)
     boton(bar_b2, "Restaurar animaciones", "#455a64", restaurar_anim_and).pack(side="right", padx=3)
     boton(bar_b2, "Cerrar seleccionadas", "#b45309", cerrar_and_sel).pack(side="right", padx=3)
     boton(bar_b2, "Boost Android (cerrar apps)", "#b71c1c", boost_android).pack(side="left")
+    bar_b3 = tk.Frame(tab_and, bg=BG)
+    bar_b3.pack(fill="x", padx=10, pady=(0, 6))
+    boton(bar_b3, "Instalar APK por USB (sin Play Store)", "#2e7d32", instalar_apk_usb).pack(side="left")
+    boton(bar_b3, "Quitar aviso de Play Store (ADB)", "#6a1b9a", quitar_aviso_playstore_btn).pack(side="left", padx=6)
 
     # --------------------- Pestana 6: Limpieza ---------------------
 
@@ -1667,10 +1748,18 @@ def _cli(argv):
         if sub == "restaurar":
             print("Animaciones restauradas" if android_restaurar_animaciones() else "No se pudo")
             return 0
+        if sub == "instalar" and len(argv) > 3:
+            ok, msg = android_instalar_apk(argv[3])
+            print(msg)
+            return 0 if ok else 1
+        if sub == "sin-playstore":
+            r = android_quitar_aviso_playstore()
+            print(json.dumps(r, ensure_ascii=False, indent=1))
+            return 0 if r["ok"] else 1
         if sub == "abrir" and len(argv) > 3:
             print("Abriendo..." if android_abrir_app(None, argv[3]) else "No se pudo abrir")
             return 0
-        print("Uso: android [estado|procesos|boost|restaurar|abrir <paquete>]")
+        print("Uso: android [estado|procesos|boost|restaurar|abrir <paquete>|instalar <apk>|sin-playstore]")
         return 0
     print(__doc__)
     return 0

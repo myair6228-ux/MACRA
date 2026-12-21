@@ -34,6 +34,17 @@ MACRA es una app (Android) + programa de escritorio (Windows) para **limpiar app
 - **Renderizado por juego:** detecta juegos/apps de **Steam, Epic y Riot** (y puedes **Agregar .exe...** de cualquier juego). Botón **🚀 Boost + Jugar**: aplica el boost, **fuerza la GPU de alto rendimiento** para ese `.exe` (`UserGpuPreferences → GpuPreference=2`) y lo abre. También **Forzar GPU alta** / **Quitar GPU alta** por separado.
 - **Red / ping:** botón **Medir ping** (Google 8.8.8.8 y Cloudflare 1.1.1.1: promedio, mín, máx y pérdida) y **Vaciar DNS** (admin). Para ping bajo de verdad: cable o Wi-Fi 5 GHz, cerrar descargas, y si usas ExitLag/GearUp que sea solo con ruta probada; ningún programa “mágico” baja la latencia de tu ISP.
 - **Boost Android por USB (ADB):** pestaña aparte, con el cel conectado y Depuración USB activada: muestra RAM/almacenamiento/batería y las apps de usuario con proceso vivo; **cierra apps en segundo plano con `force-stop` real**, apaga animaciones y limpia cachés del sistema (`pm trim-caches`). También puedes cerrar apps seleccionadas. Incluye `adb` dentro del `.exe`.
+- **Instalar APK por USB (sin Play Store):** botón en la pestaña Boost Android; instala o actualiza el `.apk` directo por ADB, sin pasar por el aviso de “orígenes desconocidos”.
+- **Quitar aviso de Play Store (ADB):** apaga por ADB la verificación de Play Protect (`package_verifier_enable=0`, `verifier_verify_adb_installs=0`, `package_verifier_user_consent=0`) y permite instalar apps a Chrome/MyFiles. Equivale a desactivar *“Analizar apps con Play Protect”* en el teléfono. Se puede volver a prender cuando quieras.
+
+> **¿Te sale el aviso nuevo de Google de que la app “debe ser de Play Store”?** Es el filtro de apps desconocidas / verificación de desarrollador de Android 17 + Play Protect, no algo que la APK pueda saltarse desde dentro (va firmada y lista, pero Google exige registro de desarrollador para instalar desde el celular). La forma de saltarlo en tu Galaxy A07 es: conecta el cel a la PC por USB y usa **“Instalar APK por USB (sin Play Store)”** o **“Quitar aviso de Play Store (ADB)”** en MACRA PC. A mano sería:
+> ```bat
+> adb shell settings put global package_verifier_enable 0
+> adb shell settings put global verifier_verify_adb_installs 0
+> adb shell settings put global package_verifier_user_consent 0
+> adb install -r MACRA_Mobile.apk
+> ```
+> También en el cel: *Ajustes → Seguridad y privacidad → Play Protect → desactivar “Analizar apps con Play Protect”* y *Ajustes → Aplicaciones → Acceso especial → Instalar apps desconocidas → Chrome/Archivos → Permitir*. Con eso ya no salta el aviso; se puede reactivar después.
 - **Limpiar:** borra temporales de más de 3 días y vacía la papelera. No toca documentos personales.
 
 ### 🍎 iPhone
@@ -89,6 +100,8 @@ python pc\optimizador_pc.py ping 8.8.8.8
 python pc\optimizador_pc.py android estado
 python pc\optimizador_pc.py android procesos
 python pc\optimizador_pc.py android boost
+python pc\optimizador_pc.py android sin-playstore
+python pc\optimizador_pc.py android instalar C:\ruta\MACRA_Mobile.apk
 python pc\optimizador_pc.py limpiar --dias 3
 ```
 
