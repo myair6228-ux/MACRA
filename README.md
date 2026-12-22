@@ -3,6 +3,8 @@
 MACRA es una app (Android) + programa de escritorio (Windows) para **limpiar apps que no usas, liberar espacio y boostear el rendimiento antes de jugar** en cualquier juego.
 
 > Hecho con cariño para Yosef Martinez. Sin mods raros, sin root, sin "boosters milagro".
+>
+> **Creador:** PGAMPLEYS — sígueme como **@pgampleys** en [TikTok](https://www.tiktok.com/@pgampleys), [Instagram](https://www.instagram.com/pgampleys) y [YouTube](https://www.youtube.com/@pgampleys).
 
 ![Booster Android](docs/screenshots/android_booster.png)
 
@@ -12,6 +14,7 @@ MACRA es una app (Android) + programa de escritorio (Windows) para **limpiar app
 - **🏠 Inicio:** RAM, almacenamiento, batería/temperatura, apps instaladas y accesos rápidos.
 - **📦 Apps:** lista de apps con tamaño y última vez que las usaste; filtros **Grandes (+100 MB)**, **Sin usar +30 días**, **De usuario**, **Todas**. Desinstala con la ventana de confirmación de Android. Las apps de sistema no se tocan.
 - **🚀 Booster (para juegos):**
+  - **Vigilante en 2º plano:** boost automático cada 30 s (cierra apps de usuario en segundo plano, limpia la caché de MACRA y mantiene las animaciones en 0), con notificación fija para apagarlo y reactivación al reiniciar el celular. Ligero: sin root, sin accesibilidad y sin bucles despiertos.
   - Lista tus **juegos instalados** con botón **“Boost + Jugar”**: aplica el boost y abre el juego.
   - **⚡ BOOST AHORA**: pide a Android cerrar apps de usuario en segundo plano (hasta 97 apps revisadas), limpia la caché de MACRA y **apaga las animaciones del sistema** (`window/transition/animator scale = 0`).
   - **Cerrar** apps usadas en las últimas horas que ya no tienes abiertas.
@@ -36,6 +39,12 @@ MACRA es una app (Android) + programa de escritorio (Windows) para **limpiar app
 - **Boost Android por USB (ADB):** pestaña aparte, con el cel conectado y Depuración USB activada: muestra RAM/almacenamiento/batería y las apps de usuario con proceso vivo; **cierra apps en segundo plano con `force-stop` real**, apaga animaciones y limpia cachés del sistema (`pm trim-caches`). También puedes cerrar apps seleccionadas. Incluye `adb` dentro del `.exe`.
 - **Instalar APK por USB (sin Play Store):** botón en la pestaña Boost Android; instala o actualiza el `.apk` directo por ADB, sin pasar por el aviso de “orígenes desconocidos”.
 - **Quitar aviso de Play Store (ADB):** apaga por ADB la verificación de Play Protect (`package_verifier_enable=0`, `verifier_verify_adb_installs=0`, `package_verifier_user_consent=0`) y permite instalar apps a Chrome/MyFiles. Equivale a desactivar *“Analizar apps con Play Protect”* en el teléfono. Se puede volver a prender cuando quieras.
+- **Pantalla (espejo + control, tipo scrcpy):** nueva pestaña para ver el celular en la PC y controlarlo con **teclado y mouse**.
+  - **Android por USB o Wi-Fi.** Por USB con Depuración USB activa; por Wi-Fi con el botón **“Activar Wi-Fi por USB”** (deja `adb tcpip 5555` y se conecta solo) o emparejando **Depuración inalámbrica** de Android 11+ con su código.
+  - **Sin el aviso de “Compartir pantalla”:** scrcpy captura por ADB, no por MediaProjection, así que Android no pide permiso cada vez. Solo hace falta activar Depuración USB **una vez**; no existe forma de que una app lo active sola (Android lo bloquea por seguridad), y MACRA no promete lo imposible.
+  - **Control con teclado/mouse** activable/desactivable con una casilla (si lo apagas, solo espejo). También puedes elegir **audio del cel**, **calidad máxima**, mantener la pantalla encendida y **ventana sin bordes de Windows** (sin marcos grises).
+  - Descarga **scrcpy 5.1** automáticamente la primera vez (~11 MB) si no está; también hay botón para instalarlo/actualizarlo.
+  - **iPhone:** Apple no permite espejo ni control por apps de terceros. Incluye guía para *verlo* con AirPlay (5KPlayer/AirServer en Windows o QuickTime en Mac), **sin control**.
 
 > **¿Te sale el aviso nuevo de Google de que la app “debe ser de Play Store”?** Es el filtro de apps desconocidas / verificación de desarrollador de Android 17 + Play Protect, no algo que la APK pueda saltarse desde dentro (va firmada y lista, pero Google exige registro de desarrollador para instalar desde el celular). La forma de saltarlo en tu Galaxy A07 es: conecta el cel a la PC por USB y usa **“Instalar APK por USB (sin Play Store)”** o **“Quitar aviso de Play Store (ADB)”** en MACRA PC. A mano sería:
 > ```bat
@@ -48,7 +57,7 @@ MACRA es una app (Android) + programa de escritorio (Windows) para **limpiar app
 - **Limpiar:** borra temporales de más de 3 días y vacía la papelera. No toca documentos personales.
 
 ### 🍎 iPhone
-Apple no permite que una app liste ni desinstale otras apps. La app incluye una guía para limpiar desde *Ajustes → General → Almacenamiento del iPhone*.
+Apple no permite que una app liste ni desinstale otras apps. La app incluye una guía para limpiar desde *Ajustes → General → Almacenamiento del iPhone*. Tampoco permite espejo ni control de pantalla desde apps de terceros: en la pestaña **Pantalla** de MACRA PC hay una guía para verlo con AirPlay (solo ver, sin teclado/mouse).
 
 ## ⬇️ Descargas
 
@@ -83,7 +92,7 @@ Salida: `mobile_app\MACRA_Mobile.apk` (firmada con `macra_debug.keystore`; sirve
 ### EXE
 ```bat
 pip install -r pc\requirements.txt
-python -m PyInstaller --onefile --windowed --name MACRA_PC --icon assets\macra.ico --hidden-import booster_pc --collect-submodules psutil --add-binary "adb.exe;." --add-binary "AdbWinApi.dll;." --add-binary "AdbWinUsbApi.dll;." pc\macra_pc_app.py
+python -m PyInstaller --onefile --windowed --name MACRA_PC --icon assets\macra.ico --hidden-import booster_pc --hidden-import pantalla_pc --collect-submodules psutil --add-binary "adb.exe;." --add-binary "AdbWinApi.dll;." --add-binary "AdbWinUsbApi.dll;." pc\macra_pc_app.py
 ```
 
 ### CLI de MACRA PC
@@ -102,6 +111,11 @@ python pc\optimizador_pc.py android procesos
 python pc\optimizador_pc.py android boost
 python pc\optimizador_pc.py android sin-playstore
 python pc\optimizador_pc.py android instalar C:\ruta\MACRA_Mobile.apk
+python pc\optimizador_pc.py pantalla estado
+python pc\optimizador_pc.py pantalla abrir
+python pc\optimizador_pc.py pantalla tcpip 5555
+python pc\optimizador_pc.py pantalla wifi 192.168.1.50
+python pc\optimizador_pc.py pantalla detener
 python pc\optimizador_pc.py limpiar --dias 3
 ```
 

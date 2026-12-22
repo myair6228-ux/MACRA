@@ -209,6 +209,9 @@ public class MainActivity extends Activity {
                 o.put("cargando", status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL);
 
                 o.put("appsTotal", getPackageManager().getInstalledApplications(0).size());
+                try {
+                    o.put("apkKb", Math.round(new File(getPackageCodePath()).length() / 1024.0));
+                } catch (Throwable ignored) { o.put("apkKb", 0); }
             } catch (Exception e) {
                 try { o.put("error", e.getMessage()); } catch (Exception ignored) { }
             }
@@ -467,6 +470,97 @@ public class MainActivity extends Activity {
                     }
                 });
             } catch (Exception ignored) { }
+        }
+
+        // ------------------------------------------------------------------
+        // Booster en segundo plano ("Vigilante") + enlaces del creador
+        // ------------------------------------------------------------------
+
+        @JavascriptInterface
+        public String estadoBoostAuto() {
+            return BoostService.estadoJson(MainActivity.this).toString();
+        }
+
+        /** Enciende el vigilante: servicio en primer plano que optimiza cada 30 s. */
+        @JavascriptInterface
+        public String iniciarBoostAuto() {
+            JSONObject o = new JSONObject();
+            try {
+                if (Build.VERSION.SDK_INT >= 33) {
+                    try {
+                        if (checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                                != PackageManager.PERMISSION_GRANTED) {
+                            runOnUiThread(new Runnable() {
+                                public void run() {
+                                    try {
+                                        requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 42);
+                                    } catch (Throwable ignored) { }
+                                }
+                            });
+                        }
+                    } catch (Throwable ignored) { }
+                }
+                Intent i = new Intent(MainActivity.this, BoostService.class);
+                if (Build.VERSION.SDK_INT >= 26) {
+                    startForegroundService(i);
+                } else {
+                    startService(i);
+                }
+                BoostService.marcarActivo(MainActivity.this, true);
+                o = BoostService.estadoJson(MainActivity.this);
+                o.put("ok", true);
+            } catch (Throwable e) {
+                try {
+                    o.put("ok", false);
+                    o.put("activo", BoostService.estaActivo(MainActivity.this));
+                    o.put("error", String.valueOf(e.getMessage()));
+                } catch (Exception ignored) { }
+            }
+            return o.toString();
+        }
+
+        @JavascriptInterface
+        public String detenerBoostAuto() {
+            JSONObject o = new JSONObject();
+            try {
+                try { stopService(new Intent(MainActivity.this, BoostService.class)); } catch (Throwable ignored) { }
+                BoostService.marcarActivo(MainActivity.this, false);
+                o = BoostService.estadoJson(MainActivity.this);
+                o.put("ok", true);
+            } catch (Throwable e) {
+                try { o.put("ok", false); o.put("error", String.valueOf(e.getMessage())); } catch (Exception ignored) { }
+            }
+            return o.toString();
+        }
+
+        @JavascriptInterface
+        public void pedirSinRestriccionBateria() {
+            try {
+                final Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                i.setData(Uri.parse("package:" + getPackageName()));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        try { startActivity(i); } catch (Throwable ignored) { }
+                    }
+                });
+            } catch (Throwable ignored) { }
+        }
+
+        @JavascriptInterface
+        public void abrirUrl(String url) {
+            if (url == null) return;
+            final String u = url.trim();
+            if (!(u.startsWith("https://") || u.startsWith("http://"))) return;
+            try {
+                final Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(u));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        try { startActivity(i); } catch (Throwable ignored) { }
+                    }
+                });
+            } catch (Throwable ignored) { }
         }
     }
 }

@@ -29,6 +29,8 @@ import subprocess
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import pantalla_pc  # espejo/control del celular (scrcpy + ADB)
+
 if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
     BASE = Path(sys.executable).resolve().parent
 elif os.name == "nt":
@@ -1595,7 +1597,220 @@ def panel_pc(parent=None, progreso_fn=None):
     boton(bar_b3, "Instalar APK por USB (sin Play Store)", "#2e7d32", instalar_apk_usb).pack(side="left")
     boton(bar_b3, "Quitar aviso de Play Store (ADB)", "#6a1b9a", quitar_aviso_playstore_btn).pack(side="left", padx=6)
 
-    # --------------------- Pestana 6: Limpieza ---------------------
+    # --------------------- Pestana 6: Pantalla (espejo del celular) ---------------------
+    tab_pant = tk.Frame(nb, bg=BG)
+    nb.add(tab_pant, text="  Pantalla  ")
+    tk.Label(tab_pant, text="Espejo del celular en la PC + control con teclado y mouse  |  Android por USB o Wi-Fi  |  iPhone: solo ver",
+             bg=BG, fg=FG, font=("Segoe UI", 10, "bold"), anchor="w", justify="left").pack(fill="x", padx=10, pady=(10, 2))
+    tk.Label(tab_pant,
+             text="No sale el aviso de 'Compartir pantalla' de Android: la captura va por ADB (como scrcpy). "
+                  "Solo necesitas activar Depuracion USB una vez; Android no permite que una app lo salte sola. "
+                  "Ventana sin bordes de Windows para que no haya marcos grises.",
+             bg=BG, fg="#80cbc4", font=("Segoe UI", 9), anchor="w", justify="left", wraplength=980).pack(fill="x", padx=10, pady=(0, 6))
+
+    pant_devs = []
+
+    fila_dev = tk.Frame(tab_pant, bg=BG)
+    fila_dev.pack(fill="x", padx=10, pady=2)
+    tk.Label(fila_dev, text="Celular:", bg=BG, fg=FG, font=("Segoe UI", 9, "bold")).pack(side="left")
+    combo_pant = ttk.Combobox(fila_dev, values=[], state="readonly", width=48)
+    combo_pant.pack(side="left", padx=6)
+    lbl_pant_dev = tk.Label(fila_dev, text="", bg=BG, fg="#80cbc4", font=("Segoe UI", 9))
+    lbl_pant_dev.pack(side="left", padx=6)
+
+    fila_opt = tk.Frame(tab_pant, bg=BG)
+    fila_opt.pack(fill="x", padx=10, pady=4)
+    var_bordes = tk.BooleanVar(value=True)
+    var_control = tk.BooleanVar(value=True)
+    var_audio = tk.BooleanVar(value=False)
+    var_awake = tk.BooleanVar(value=True)
+    var_max = tk.StringVar(value="0")
+    for txt, var in (("Sin bordes grises (borderless)", var_bordes),
+                     ("Permitir control (teclado/mouse)", var_control),
+                     ("Audio del cel", var_audio),
+                     ("Mantener pantalla encendida", var_awake)):
+        tk.Checkbutton(fila_opt, text=txt, variable=var, bg=BG, fg=FG, selectcolor="#1e2230",
+                       activebackground=BG, activeforeground=FG, font=("Segoe UI", 9)).pack(side="left", padx=4)
+    tk.Label(fila_opt, text=" |  Calidad max:", bg=BG, fg=FG, font=("Segoe UI", 9)).pack(side="left", padx=(8, 2))
+    ttk.Combobox(fila_opt, textvariable=var_max, values=["0", "1920", "1280", "1024", "800"],
+                 width=7, state="readonly").pack(side="left")
+    tk.Label(fila_opt, text="px (0 = nativa)", bg=BG, fg="#80cbc4", font=("Segoe UI", 8)).pack(side="left", padx=3)
+
+    fila_acc = tk.Frame(tab_pant, bg=BG)
+    fila_acc.pack(fill="x", padx=10, pady=6)
+
+    marco_wifi = tk.LabelFrame(tab_pant, text=" Wi-Fi (ADB inalambrico) ", bg=BG, fg="#80cbc4",
+                               font=("Segoe UI", 9, "bold"), bd=1, relief="groove")
+    marco_wifi.pack(fill="x", padx=10, pady=6)
+
+    fila_w1 = tk.Frame(marco_wifi, bg=BG)
+    fila_w1.pack(fill="x", padx=6, pady=3)
+    tk.Label(fila_w1, text="IP del celular:", bg=BG, fg=FG, font=("Segoe UI", 9)).pack(side="left")
+    ent_ip = tk.Entry(fila_w1, width=18, bg="#0b0d12", fg=FG, insertbackground=FG, relief="flat")
+    ent_ip.pack(side="left", padx=4)
+    tk.Label(fila_w1, text="Puerto:", bg=BG, fg=FG, font=("Segoe UI", 9)).pack(side="left", padx=(6, 0))
+    ent_puerto = tk.Entry(fila_w1, width=6, bg="#0b0d12", fg=FG, insertbackground=FG, relief="flat")
+    ent_puerto.insert(0, "5555")
+    ent_puerto.pack(side="left", padx=4)
+
+    fila_w2 = tk.Frame(marco_wifi, bg=BG)
+    fila_w2.pack(fill="x", padx=6, pady=3)
+    tk.Label(fila_w2, text="Emparejar Android 11+ (IP:puerto):", bg=BG, fg=FG, font=("Segoe UI", 9)).pack(side="left")
+    ent_pair = tk.Entry(fila_w2, width=18, bg="#0b0d12", fg=FG, insertbackground=FG, relief="flat")
+    ent_pair.pack(side="left", padx=4)
+    tk.Label(fila_w2, text="Codigo:", bg=BG, fg=FG, font=("Segoe UI", 9)).pack(side="left", padx=(6, 0))
+    ent_code = tk.Entry(fila_w2, width=8, bg="#0b0d12", fg=FG, insertbackground=FG, relief="flat")
+    ent_code.pack(side="left", padx=4)
+
+    tk.Label(marco_wifi,
+             text="Por USB una vez: 'Activar Wi-Fi por USB' deja el cel escuchando en el puerto 5555 y MACRA se conecta solo. "
+                  "Si tu Android 11+ usa 'Depuracion inalambrica', empareja con el codigo y luego conecta con la IP:puerto que muestra el cel.",
+             bg=BG, fg="#80cbc4", font=("Segoe UI", 8), anchor="w", justify="left", wraplength=960).pack(fill="x", padx=6, pady=(2, 4))
+
+    def _serial_pant():
+        try:
+            i = combo_pant.current()
+            if 0 <= i < len(pant_devs):
+                return pant_devs[i]["serial"]
+        except Exception:
+            pass
+        return None
+
+    def cargar_pant():
+        estado("Buscando celulares conectados...")
+        e = pantalla_pc.estado_pantalla()
+        ds = e.get("dispositivos", [])
+        def _do():
+            pant_devs[:] = ds
+            combo_pant["values"] = [f"{d['modelo']}  |  {d['serial']}  |  {'Wi-Fi' if d['wifi'] else d['estado']}" for d in ds]
+            if ds:
+                combo_pant.current(0)
+            listos = len([d for d in ds if d.get("estado") == "device"])
+            s = e.get("scrcpy", {})
+            txt = f"{listos} celular(es) listo(s)  |  scrcpy: " + ("OK" if s.get("instalado") else "falta instalar") + "  |  espejo: " + ("abierto" if e.get("espejo_activo") else "cerrado")
+            lbl_pant_dev.config(text=txt)
+            estado(txt)
+        win.after(0, _do)
+
+    def _poner_ip(ip):
+        try:
+            ent_ip.delete(0, "end")
+            ent_ip.insert(0, ip or "")
+        except Exception:
+            pass
+
+    def abrir_pant():
+        serial = _serial_pant()
+        try:
+            maxs = int(var_max.get() or 0)
+        except Exception:
+            maxs = 0
+        def _t():
+            estado("Abriendo espejo del celular...")
+            ok, msg = pantalla_pc.iniciar_espejo(
+                serial, sin_bordes=var_bordes.get(), control=var_control.get(),
+                audio=var_audio.get(), max_size=maxs, stay_awake=var_awake.get())
+            estado(msg)
+            win.after(0, lambda: lbl_pant_dev.config(text=msg))
+            if not ok:
+                win.after(0, lambda: messagebox.showinfo("Pantalla", msg, parent=win))
+        hilo(_t)
+
+    def detener_pant():
+        def _t():
+            n = pantalla_pc.detener_todos()
+            msg = f"Espejo cerrado ({n} ventana(s))." if n else "No habia espejo abierto."
+            estado(msg)
+            win.after(0, lambda: lbl_pant_dev.config(text=msg))
+        hilo(_t)
+
+    def instalar_scrcpy_btn():
+        def _t():
+            estado("Revisando scrcpy...")
+            ok, msg = pantalla_pc.instalar_scrcpy(lambda t: estado(t))
+            estado(msg)
+            win.after(0, lambda: lbl_pant_dev.config(text=msg))
+            if not ok:
+                win.after(0, lambda: messagebox.showinfo("Pantalla", msg, parent=win))
+        hilo(_t)
+
+    def guia_adb():
+        messagebox.showinfo(
+            "Activar Depuracion USB (una sola vez)",
+            "Android no permite que una app active la depuracion sola: es proteccion del sistema.\n\n"
+            "1) Ajustes > Informacion del telefono > Toca 7 veces 'Numero de compilacion'.\n"
+            "2) Ajustes > Opciones de desarrollador > activa 'Depuracion USB'.\n"
+            "3) Conecta el cable USB y acepta 'Permitir depuracion USB' en el celular.\n"
+            "4) Vuelve a MACRA > Pantalla > Actualizar.\n\n"
+            "Ya con eso, MACRA puede abrir el espejo sin el aviso de 'Compartir pantalla' y controlar con teclado/mouse. "
+            "Para Wi-Fi basta hacerlo una vez; despues puedes desconectar el cable.", parent=win)
+
+    def guia_iphone():
+        messagebox.showinfo(
+            "iPhone (solo ver, sin control)",
+            "Apple NO permite que apps de terceros espejen ni controlen la pantalla del iPhone "
+            "(solo lo puede hacer Apple con AirPlay/QuickTime y sin control).\n\n"
+            "Para VERLO en la PC:\n"
+            "- Windows: instala un receptor AirPlay (5KPlayer, AirServer, LonelyScreen) y en el iPhone usa "
+            "Centro de control > Duplicar pantalla.\n"
+            "- Mac: conector USB + QuickTime > Archivo > Nueva grabacion de pelicula > elige el iPhone.\n\n"
+            "Control con teclado/mouse en iPhone: no existe sin jailbreak. MACRA no promete lo imposible.", parent=win)
+
+    def activar_wifi_pant():
+        serial = _serial_pant()
+        if not serial:
+            messagebox.showinfo("Pantalla", "Primero conecta el celular por USB con Depuracion USB activada.", parent=win)
+            return
+        try:
+            puerto = int(ent_puerto.get() or 5555)
+        except Exception:
+            puerto = 5555
+        def _t():
+            estado("Activando ADB por Wi-Fi...")
+            r = pantalla_pc.activar_tcpip(serial, puerto)
+            if r.get("ip"):
+                win.after(0, lambda: _poner_ip(r.get("ip")))
+            msg = (f"Wi-Fi listo: {r.get('ip')}:{r.get('puerto')}. Ya puedes desconectar el cable." if r.get("ok")
+                   else (r.get("error") or "No se pudo activar Wi-Fi."))
+            estado(msg)
+            win.after(0, lambda: lbl_pant_dev.config(text=msg))
+            hilo(cargar_pant)
+        hilo(_t)
+
+    def conectar_wifi_pant():
+        try:
+            puerto = int(ent_puerto.get() or 5555)
+        except Exception:
+            puerto = 5555
+        def _t():
+            estado("Conectando por Wi-Fi...")
+            ok, msg = pantalla_pc.conectar_wifi(ent_ip.get(), puerto)
+            estado(msg)
+            win.after(0, lambda: lbl_pant_dev.config(text=msg))
+            hilo(cargar_pant)
+        hilo(_t)
+
+    def emparejar_wifi_pant():
+        def _t():
+            estado("Emparejando por Wi-Fi...")
+            ok, msg = pantalla_pc.emparejar_wifi(ent_pair.get(), ent_code.get())
+            msg = ("Emparejado. Ahora escribe la IP:puerto de 'Depuracion inalambrica' y toca Conectar." if ok else msg)
+            estado(msg)
+            win.after(0, lambda: lbl_pant_dev.config(text=msg))
+        hilo(_t)
+
+    boton(fila_acc, "Abrir espejo + control", "#2e7d32", abrir_pant).pack(side="left")
+    boton(fila_acc, "Detener espejo", "#b71c1c", detener_pant).pack(side="left", padx=6)
+    boton(fila_acc, "Instalar / actualizar scrcpy", "#455a64", instalar_scrcpy_btn).pack(side="left", padx=6)
+    boton(fila_acc, "¿Como activar Depuracion USB?", "#6a1b9a", guia_adb).pack(side="left", padx=6)
+    boton(fila_acc, "iPhone (solo ver)", "#37474f", guia_iphone).pack(side="left", padx=6)
+
+    boton(fila_w1, "Activar Wi-Fi por USB", "#2e7d32", activar_wifi_pant).pack(side="left", padx=8)
+    boton(fila_w1, "Conectar por IP", "#0277bd", conectar_wifi_pant).pack(side="left", padx=4)
+    boton(fila_w1, "Actualizar lista", "#0277bd", lambda: hilo(cargar_pant)).pack(side="right", padx=4)
+    boton(fila_w2, "Emparejar", "#6a1b9a", emparejar_wifi_pant).pack(side="left", padx=8)
+
+    # --------------------- Pestana 7: Limpieza ---------------------
 
     tab_limp = tk.Frame(nb, bg=BG)
     nb.add(tab_limp, text="  Limpiar  ")
@@ -1637,6 +1852,11 @@ def panel_pc(parent=None, progreso_fn=None):
     win.after(600, lambda: hilo(cargar_limp))
     win.after(700, lambda: hilo(cargar_and))
     win.after(800, lambda: hilo(cargar_boost_pc))
+    win.after(900, lambda: hilo(cargar_pant))
+    try:
+        win.protocol("WM_DELETE_WINDOW", lambda: (pantalla_pc.detener_todos(), win.destroy()))
+    except Exception:
+        pass
     try:
         win.mainloop()
     except Exception:
@@ -1733,6 +1953,12 @@ def _cli(argv):
         except Exception as e:
             print("Error:", e)
         return 0
+    if cmd == "pantalla":
+        try:
+            return pantalla_pc._cli(["pantalla_pc.py"] + argv[2:])
+        except Exception as e:
+            print("Error:", e)
+            return 1
     if cmd == "android":
         sub = (argv[2] if len(argv) > 2 else "estado").lower()
         if sub == "estado":
