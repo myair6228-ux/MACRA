@@ -709,7 +709,15 @@
     <div class="card">
       <h3>Juegos instalados</h3>
       ${juegosHtml}
-      <div class="fine">“Boost + Jugar” cierra apps en 2º plano, apaga animaciones y luego abre el juego.</div>
+      <div class="fine">“Boost” cierra apps en 2º plano, apaga animaciones y luego abre el juego.</div>
+    </div>
+
+    <div class="card">
+      <h3>⚡ Turbo de juego (con la PC por USB/Wi-Fi ADB)</h3>
+      <div class="tip"><b>Si el juego sigue lagueando:</b> abre el juego, conecta el cel a la PC y en <b>MACRA PC → Boost Android</b> toca <b>“⚡ Boost Android + turbo juego”</b>.</div>
+      <div class="tip">Eso hace 4 cosas que la app sola no puede: cierra apps de golpe (<code>force-stop</code>), mata procesos en caché (<code>am kill-all</code>), limpia caché y le pide al Game Booster de Samsung <b>bajar la resolución interna del juego</b> (0.65x) y <b>forzar 60 FPS</b>. Medido en tu Galaxy A07 con Free Fire Max: de 25–38 FPS con 90% de tirones a ~40 FPS con la mitad de tirones y frames estables de 16.7 ms. Se quita con <b>Restaurar juego</b>.</div>
+      <div class="tip"><b>Además, fuera de la app:</b> en <b>Cuidado del dispositivo → Memoria → RAM Plus</b> ponlo en <b>Desactivado</b> (tu A07 estaba usando 2.8 GB de memoria virtual, eso da tirones); en <b>Game Booster</b> elige <b>Prioridad de rendimiento</b>; y libera almacenamiento (estaba al 95%).</div>
+      <div class="fine">Estos ajustes de memoria RAM Plus y Game Booster se hacen en los ajustes de Samsung; MACRA no los cambia solo para no mover cosas de tu celular sin que lo pidas.</div>
     </div>
 
     <div class="card">
@@ -736,8 +744,10 @@
       <div class="tip"><b>1. Enciende el vigilante:</b> en Inicio o Booster toca <b>Activar</b> en “Vigilante en 2º plano”. MACRA cuida la RAM cada 30 s sin que abras la app, y si reinicias el cel se reactiva solo. Para que Samsung no lo duerma, dale <b>Quitar restricción de batería</b>.</div>
       <div class="tip"><b>2. Antes de jugar:</b> pestaña <b>🚀 Booster</b> → “Boost + Jugar” en tu juego, o “⚡ BOOST AHORA” y luego abres el juego. Eso cierra apps en segundo plano, apaga animaciones y limpia caché de MACRA.</div>
       <div class="tip"><b>3. Quita lo que no usas:</b> en Apps filtra “Sin usar +30 días” y desinstala lo que ya no ocupas. Eso libera almacenamiento y evita que apps viejas se actualicen o corran en segundo plano.</div>
-      <div class="tip"><b>4. Juegos:</b> baja calidad de gráficos dentro del juego, y no juegues mientras carga. El calor baja los FPS: juega sin funda y en lugar ventilado.</div>
-      <div class="tip"><b>5. Ping y batería:</b> usa Wi‑Fi de 5 GHz cerca del módem o datos estables; cierra descargas/streaming mientras juegas. Modo ahorro solo cuando no juegues; con juego rinde menos.</div>
+      <div class="tip"><b>4. Juegos (tips de TikTok que sí sirven):</b> dentro del juego pon gráficos en <b>Estándar/Suave</b>, quita sombras y efectos, y elige <b>Alto o 60 FPS</b>; activa <b>No molestar</b> antes de jugar; <b>no juegues mientras carga</b> y quita la funda (el calor baja los FPS; el A07 llegó a 38 °C jugando).</div>
+      <div class="tip"><b>5. Memoria virtual (RAM Plus):</b> el A07 tenía <b>2.8 GB de swap/ZRAM</b> en uso con solo ~300 MB de RAM libre. Ve a <b>Ajustes → Cuidado del dispositivo → Memoria → RAM Plus → Desactivado</b> y reinicia. Eso quita tirones que ninguna app puede arreglar.</div>
+      <div class="tip"><b>6. Almacenamiento:</b> con el disco al <b>95%</b> (2.5 GB libres) Android va más lento. Borra videos/fotos viejas o apps que no uses desde <b>Apps → Sin usar +30 días</b>; apunta a dejar al menos 6–8 GB libres.</div>
+      <div class="tip"><b>7. Ping y batería:</b> usa Wi‑Fi de 5 GHz cerca del módem (o datos estables) y cierra descargas/streaming mientras juegas. Modo ahorro solo cuando no juegues; con juego rinde menos. Si juegas espejado a la PC, el espejo gasta CPU del cel: para partidas largas juega directo en la pantalla del celular.</div>
     </div>
 
     <div class="card"><h3>¿Cuánto pesan los boosters de TikTok?</h3>

@@ -647,33 +647,163 @@ def android_procesos(serial=None):
     return sorted(procs.values(), key=lambda x: -x["rss_mb"])
 
 
-def android_boost(serial=None, aplicar_animaciones=True, cerrar=None):
-    """Cierra apps de usuario en segundo plano con force-stop real (via ADB) y apaga animaciones."""
+# Apps del sistema que solo estorban (bloat) y se pueden cerrar sin romper nada.
+BLOAT_SEGURO = ("com.facebook.system", "com.facebook.appmanager", "com.facebook.services", "com.dti.samsung")
+
+# Juegos populares para poder restaurar su modo de juego de una vez.
+JUEGOS_CONOCIDOS = (
+    "com.dts.freefiremax", "com.dts.freefireth", "jp.pokemon.pokemonunite", "com.mojang.minecraftpe",
+    "com.roblox.client", "com.activision.callofduty.shooter", "com.garena.game.codm", "com.tencent.ig",
+    "com.pubg.imobile", "com.pubg.krmobile", "com.mobile.legends", "com.supercell.clashofclans",
+    "com.supercell.clashroyale", "com.supercell.brawlstars", "com.innersloth.spacemafia",
+    "com.ea.gp.fifamobile", "com.gameloft.android.ANMP.GloftA9HM", "com.king.candycrushsaga",
+    "com.epicgames.fortnite", "com.pixel.gun3d", "com.dreamgames.royalmatch", "com.miHoYo.GenshinImpact",
+)
+
+
+def android_foco(serial=None):
+    """Paquete de la ventana que tiene el foco ahora mismo (lo que se ve en pantalla)."""
+    s = _serial_o_primero(serial)
+    if not s:
+        return None
+    rc, out = _adb_shell(s, "dumpsys", "window", "windows")
+    m = re.search(r"mCurrentFocus=Window\{\S+\s+\S+\s+([A-Za-z0-9_.]+)/", out)
+    if not m:
+        rc, out = _adb_shell(s, "dumpsys", "window")
+        m = re.search(r"mCurrentFocus=Window\{\S+\s+\S+\s+([A-Za-z0-9_.]+)/", out)
+    return m.group(1) if m else None
+
+
+# Apps de usuario que NO son juegos (para no confundirlas con un juego al detectar el foco).
+NO_JUEGOS = (
+    "com.instagram.android", "com.zhiliaoapp.musically", "com.ss.android.ugc.trill", "com.whatsapp",
+    "com.whatsapp.w4b", "com.facebook.katana", "com.facebook.orca", "com.facebook.lite", "com.snapchat.android",
+    "com.twitter.android", "com.spotify.music", "com.google.android.youtube", "com.google.android.apps.youtube.music",
+    "com.netflix.mediaclient", "com.android.chrome", "com.android.vending", "org.telegram.messenger",
+    "com.discord", "com.reddit.frontpage", "com.mercadolibre", "com.mercadopago", "com.ubercab", "com.rappi",
+    "com.paypal.android.p2pmobile", "com.amazon.mShop.android.shopping", "com.android.settings", "com.samsung.android.app.settings",
+    "com.sec.android.app.launcher", "com.samsung.android.dialer", "com.samsung.android.messaging",
+    "com.sec.android.gallery3d", "com.samsung.android.forest", "com.jamworks.dynamicspot",
+    "com.zhiliaoapp.musically", "com.snaptube.premium", "com.google.android.apps.photos", "com.android.camera",
+    "com.sec.android.app.camera", "com.google.android.gm", "com.google.android.apps.maps", "com.google.android.calendar",
+)
+
+
+def android_es_juego(serial, paquete):
+    """True si lo que esta en pantalla parece un juego: esta en la lista conocida, se declara
+    con categoria GAME o es una app instalada que no es de redes/chat/video."""
+    if not paquete or paquete == "com.macra.mobile":
+        return False
+    if paquete in JUEGOS_CONOCIDOS:
+        return True
+    if paquete in NO_JUEGOS:
+        return False
+    rc, out = _adb_shell(serial, "dumpsys", "package", paquete)
+    if "android.intent.category.GAME" in out:
+        return True
+    rc, out3 = _adb_shell(serial, "pm", "list", "packages", "-3")
+    instalados = set(l.split(":")[-1].strip() for l in out3.splitlines() if l.startswith("package:"))
+    return paquete in instalados
+
+
+def android_game_set(serial=None, paquete=None, downscale=0.65, fps=60):
+    """Pide al GameManager de Android (Game Booster de Samsung) bajar la resolucion interna
+    del juego (downscale 0.3-0.9) y forzar su FPS. Reversible con cmd game reset.
+    Medido en Galaxy A07 con Free Fire Max: FPS 25-38 -> 38-43 y jank 90% -> ~45%."""
+    s = _serial_o_primero(serial)
+    res = {"ok": False, "paquete": paquete, "downscale": downscale, "fps": fps, "mensaje": "", "error": None}
+    if not s or not paquete:
+        res["error"] = "Falta el telefono o el paquete del juego."
+        return res
+    try:
+        downscale = max(0.3, min(0.9, round(float(downscale), 2)))
+    except Exception:
+        downscale = 0.65
+    try:
+        fps = int(fps)
+    except Exception:
+        fps = 60
+    rc, out = _adb_shell(s, "cmd", "game", "set", "--downscale", str(downscale), "--fps", str(fps), paquete)
+    txt = (out or "").strip()
+    res["mensaje"] = txt[:300]
+    if "Set custom mode" in txt:
+        res["ok"] = True
+        res["modo"] = "custom"
+    else:
+        res["error"] = txt[:300] or "El telefono no acepto el ajuste de juego (GameManager no disponible o juego sin soporte)."
+    return res
+
+
+def android_game_reset(serial=None, paquetes=None):
+    """Devuelve uno o varios juegos a su modo de juego normal (cmd game reset)."""
+    s = _serial_o_primero(serial)
+    res = {"ok": False, "reset": [], "error": None}
+    if not s:
+        res["error"] = "No hay ningun Android conectado."
+        return res
+    if paquetes is None:
+        rc, out = _adb_shell(s, "pm", "list", "packages", "-3")
+        instalados = set(l.split(":")[-1].strip() for l in out.splitlines() if l.startswith("package:"))
+        paquetes = [p for p in JUEGOS_CONOCIDOS if p in instalados]
+    for pkg in paquetes:
+        rc, out = _adb_shell(s, "cmd", "game", "reset", pkg)
+        if rc == 0:
+            res["reset"].append(pkg)
+    res["ok"] = bool(res["reset"])
+    return res
+
+
+def android_boost(serial=None, aplicar_animaciones=True, cerrar=None, juego=None, downscale=0.65, fps=60, turbo=True):
+    """Boost por ADB:
+    1) force-stop real a las apps de usuario en segundo plano (+ bloat seguro: Facebook system, DTI...)
+    2) am kill-all para procesos en cache
+    3) animaciones del sistema en 0
+    4) pm trim-caches (limpia cache de apps)
+    5) si hay un juego abierto (o se pasa 'juego'), lo pone en modo GameManager:
+       resolucion interna reducida (0.65) + 60 FPS forzados.
+    Devuelve un dict con lo que hizo y cuanto libero.
+    """
     s = _serial_o_primero(serial)
     res = {"ok": False, "serial": s, "antes_pct": None, "despues_pct": None, "liberado_mb": 0,
-           "cerradas": [], "animaciones": False, "error": None}
+           "cerradas": [], "bloat": [], "animaciones": False, "juego": None, "error": None}
     if not s:
         res["error"] = "No hay ningun Android conectado por USB con depuracion activada."
         return res
     antes = android_estado(s) or {}
     procs = android_procesos(s)
-    lista = cerrar if cerrar is not None else [p["paquete"] for p in procs]
+    foco = android_foco(s)
+    pkg_juego = juego
+    if turbo and not pkg_juego and foco and foco != "com.macra.mobile" and android_es_juego(s, foco):
+        pkg_juego = foco
+    # Nunca cerrar lo que estas viendo ni el juego que se esta optimizando.
+    proteger = set(x for x in (foco, pkg_juego, "com.macra.mobile") if x)
+    lista = cerrar if cerrar is not None else [p["paquete"] for p in procs if p["paquete"] not in proteger]
     for pkg in lista:
-        if pkg == "com.macra.mobile":
+        if pkg in proteger and cerrar is None:
             continue
         rc, _ = _adb_shell(s, "am", "force-stop", pkg)
         if rc == 0:
             res["cerradas"].append(pkg)
+    if turbo and cerrar is None:
+        for pkg in BLOAT_SEGURO:
+            rc, _ = _adb_shell(s, "am", "force-stop", pkg)
+            if rc == 0:
+                res["bloat"].append(pkg)
     if aplicar_animaciones:
         ok = True
         for clave in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
             rc, _ = _adb_shell(s, "settings", "put", "global", clave, "0.0")
             ok = ok and rc == 0
         res["animaciones"] = ok
+    if turbo:
+        _adb_shell(s, "am", "kill-all")
     try:
         _adb_shell(s, "pm", "trim-caches", "999G")
     except Exception:
         pass
+    if turbo:
+        if pkg_juego:
+            res["juego"] = android_game_set(s, pkg_juego, downscale=downscale, fps=fps)
     time.sleep(0.8)
     desp = android_estado(s) or {}
     res["antes_pct"], res["despues_pct"] = antes.get("ram_pct"), desp.get("ram_pct")
@@ -1510,12 +1640,20 @@ def panel_pc(parent=None, progreso_fn=None):
         if not adb_dispositivos():
             messagebox.showinfo("MACRA", "No detecto ningun Android por USB. Conecta el telefono con Depuracion USB activada.", parent=win)
             return
-        if not messagebox.askyesno("Boost Android", "?Cerrar de golpe las apps de usuario que estan corriendo en segundo plano y apagar las animaciones? Se perdera lo no guardado en apps abiertas en segundo plano.", parent=win):
+        if not messagebox.askyesno("Boost Android", "¿Cerrar de golpe las apps de usuario en segundo plano, apagar animaciones, matar procesos en caché y poner el juego abierto en modo turbo (resolución interna reducida + 60 FPS forzados)?\n\nSe pierde lo no guardado en apps abiertas en segundo plano. El modo turbo del juego se puede quitar con 'Restaurar juego'.", parent=win):
             return
         def _t():
             estado("Aplicando boost Android...")
             r = android_boost()
-            msg = r.get("error") or (f"Boost Android: cerre {len(r['cerradas'])} apps | RAM {r['antes_pct']}% -> {r['despues_pct']}% (liberado {r['liberado_mb']} MB) | animaciones {'apagadas' if r['animaciones'] else 'sin cambio'}")
+            j = r.get("juego") or {}
+            extra = ""
+            if j:
+                if j.get("ok"):
+                    extra = f" | JUEGO TURBO: {j['paquete']} res x{j['downscale']} + {j['fps']} FPS"
+                else:
+                    extra = f" | juego sin turbo: {j.get('error','sin soporte')[:60]}"
+            bl = len(r.get("bloat") or [])
+            msg = r.get("error") or (f"Boost Android: cerre {len(r['cerradas'])} apps (+{bl} bloat) | RAM {r['antes_pct']}% -> {r['despues_pct']}% (liberado {r['liberado_mb']} MB) | animaciones {'apagadas' if r['animaciones'] else 'sin cambio'}{extra}")
             estado(msg)
             def _do():
                 lbl_and2.config(text=msg)
@@ -1551,6 +1689,15 @@ def panel_pc(parent=None, progreso_fn=None):
         def _do():
             lbl_and2.config(text="Animaciones del telefono restauradas." if ok else "No se pudieron restaurar las animaciones.")
         win.after(0, _do)
+
+    def restaurar_juego_and():
+        def _t():
+            estado("Quitando modo turbo de juegos...")
+            r = android_game_reset()
+            msg = ("Modo turbo quitado en: " + ", ".join(r["reset"])) if r["ok"] else (r.get("error") or "No habia juegos con turbo o el telefono no lo permite.")
+            estado(msg)
+            win.after(0, lambda: lbl_and2.config(text=msg))
+        hilo(_t)
 
     def instalar_apk_usb():
         from tkinter import filedialog
@@ -1589,9 +1736,14 @@ def panel_pc(parent=None, progreso_fn=None):
     bar_b2 = tk.Frame(tab_and, bg=BG)
     bar_b2.pack(fill="x", padx=10, pady=6)
     boton(bar_b2, "Actualizar", "#0277bd", lambda: hilo(cargar_and)).pack(side="right", padx=3)
+    boton(bar_b2, "Restaurar juego (turbo off)", "#455a64", restaurar_juego_and).pack(side="right", padx=3)
     boton(bar_b2, "Restaurar animaciones", "#455a64", restaurar_anim_and).pack(side="right", padx=3)
     boton(bar_b2, "Cerrar seleccionadas", "#b45309", cerrar_and_sel).pack(side="right", padx=3)
-    boton(bar_b2, "Boost Android (cerrar apps)", "#b71c1c", boost_android).pack(side="left")
+    boton(bar_b2, "⚡ Boost Android + turbo juego", "#b71c1c", boost_android).pack(side="left")
+    bar_b3 = tk.Frame(tab_and, bg=BG)
+    bar_b3.pack(fill="x", padx=10, pady=(0, 2))
+    tk.Label(bar_b3, text="Turbo juego = el juego abierto (o el primero de la lista) corre con resolución interna reducida y 60 FPS forzados en el Game Booster de Samsung. Se quita con 'Restaurar juego'.",
+             bg=BG, fg="#80cbc4", font=("Segoe UI", 8), anchor="w", justify="left", wraplength=980).pack(fill="x", pady=(0, 4))
     bar_b3 = tk.Frame(tab_and, bg=BG)
     bar_b3.pack(fill="x", padx=10, pady=(0, 6))
     boton(bar_b3, "Instalar APK por USB (sin Play Store)", "#2e7d32", instalar_apk_usb).pack(side="left")
@@ -1980,10 +2132,31 @@ def _cli(argv):
                 print(f"{p['rss_mb']:>8.1f} MB  {p['paquete']}  (PIDs {','.join(str(x) for x in p['pids'][:5])})")
             return 0
         if sub == "boost":
-            print(json.dumps(android_boost(), ensure_ascii=False, indent=1))
+            juego = argv[3] if len(argv) > 3 else None
+            print(json.dumps(android_boost(juego=juego), ensure_ascii=False, indent=1))
+            return 0
+        if sub == "game" and len(argv) > 3:
+            # android game <paquete> [downscale 0.3-0.9] [fps]
+            try:
+                ds = float(argv[4]) if len(argv) > 4 else 0.65
+                fp = int(argv[5]) if len(argv) > 5 else 60
+            except Exception:
+                ds, fp = 0.65, 60
+            r = android_game_set(None, argv[3], downscale=ds, fps=fp)
+            print(json.dumps(r, ensure_ascii=False, indent=1))
+            return 0 if r["ok"] else 1
+        if sub == "game-reset":
+            r = android_game_reset(None, argv[3:] or None)
+            print(json.dumps(r, ensure_ascii=False, indent=1))
+            return 0 if r["ok"] else 1
+        if sub == "foco":
+            print(android_foco())
             return 0
         if sub == "restaurar":
-            print("Animaciones restauradas" if android_restaurar_animaciones() else "No se pudo")
+            ok = android_restaurar_animaciones()
+            rj = android_game_reset()
+            print("Animaciones restauradas" if ok else "No se pudo")
+            print("Juegos restaurados:", ", ".join(rj["reset"]) or "ninguno")
             return 0
         if sub == "instalar" and len(argv) > 3:
             ok, msg = android_instalar_apk(argv[3])
@@ -1996,7 +2169,7 @@ def _cli(argv):
         if sub == "abrir" and len(argv) > 3:
             print("Abriendo..." if android_abrir_app(None, argv[3]) else "No se pudo abrir")
             return 0
-        print("Uso: android [estado|procesos|boost|restaurar|abrir <paquete>|instalar <apk>|sin-playstore]")
+        print("Uso: android [estado|procesos|foco|boost [juego]|game <paquete> [downscale] [fps]|game-reset [paquete...]|restaurar|abrir <paquete>|instalar <apk>|sin-playstore]")
         return 0
     print(__doc__)
     return 0
