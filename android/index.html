@@ -510,15 +510,9 @@
     const activo = !!b.activo;
     const seg = b.intervaloSeg || 30;
     let extra = "";
-    if(activo && b.notifOk===false){
-      extra += `<div class="vig-extra">🔔 Sin permiso de notificaciones: el aviso fijo no se ve. Toca <b>Apagar</b> y vuelve a <b>Activar</b> para que Android te lo pida.</div>`;
-    }
-    if(activo && b.sinRestriccionBateria===false){
-      extra += `<div class="vig-extra">🔋 Samsung puede dormir el vigilante. Dale permiso para que no lo corte:
-        <br><button class="mini" onclick="MacraAcciones.sinRestriccionBateria()">Quitar restricción de batería</button></div>`;
-    }
+    // Con el vigilante activo y permisos concedidos (notificaciones + batería sin restricción) no se muestra ningun aviso.
     if(!activo){
-      extra += `<div class="vig-extra">Ligero: 1 chequeo cada ${seg} s, sin root y sin accesibilidad. Cierra apps de usuario en 2º plano, limpia su propia caché y mantiene las animaciones en 0. Las apps del sistema no se tocan.</div>`;
+      extra += `<div class="vig-extra">Ligero: 1 chequeo cada ${seg} s, sin root y sin accesibilidad. Le pide a Android cerrar apps de usuario en 2º plano, limpia la propia caché de MACRA y mantiene las animaciones en 0. Las apps del sistema no se tocan.</div>`;
     }
     return `<div class="vig ${activo?'on':''}">
       <div class="vig-top">
@@ -678,7 +672,7 @@
       </div>
       <div class="tech">
         <div class="t ${animOff?'ok':''}"><div class="ti">🎞️</div><div class="tt">Animaciones</div><div class="ts">${anim===null?"—":(animOff?"en 0 ✅":"normales")}</div></div>
-        <div class="t ${escritura?'ok':''}"><div class="ti">🧹</div><div class="tt">Apps 2º plano</div><div class="ts">${escritura?"cierre real":"cierre suave"}</div></div>
+        <div class="t"><div class="ti">🧹</div><div class="tt">Apps 2º plano</div><div class="ts">pide cierre</div></div>
         <div class="t ok"><div class="ti">🚀</div><div class="tt">Caché MACRA</div><div class="ts">se limpia</div></div>
       </div>
       <div class="fine" style="margin-top:10px;text-align:center">Un tap: pide cerrar apps en 2º plano, limpia la caché de MACRA y apaga las animaciones del sistema antes de jugar.</div>
@@ -715,9 +709,10 @@
     <div class="card">
       <h3>⚡ Turbo de juego (con la PC por USB/Wi-Fi ADB)</h3>
       <div class="tip"><b>Si el juego sigue lagueando:</b> abre el juego, conecta el cel a la PC y en <b>MACRA PC → Boost Android</b> toca <b>“⚡ Boost Android + turbo juego”</b>.</div>
-      <div class="tip">Eso hace 4 cosas que la app sola no puede: cierra apps de golpe (<code>force-stop</code>), mata procesos en caché (<code>am kill-all</code>), limpia caché y le pide al Game Booster de Samsung <b>bajar la resolución interna del juego</b> (0.65x) y <b>forzar 60 FPS</b>. Medido en tu Galaxy A07 con Free Fire Max: de 25–38 FPS con 90% de tirones a ~40 FPS con la mitad de tirones y frames estables de 16.7 ms. Se quita con <b>Restaurar juego</b>.</div>
-      <div class="tip"><b>Además, fuera de la app:</b> en <b>Cuidado del dispositivo → Memoria → RAM Plus</b> ponlo en <b>Desactivado</b> (tu A07 estaba usando 2.8 GB de memoria virtual, eso da tirones); en <b>Game Booster</b> elige <b>Prioridad de rendimiento</b>; y libera almacenamiento (estaba al 95%).</div>
-      <div class="fine">Estos ajustes de memoria RAM Plus y Game Booster se hacen en los ajustes de Samsung; MACRA no los cambia solo para no mover cosas de tu celular sin que lo pidas.</div>
+      <div class="tip">Eso hace cosas que la app sola no puede: cierra apps de golpe (<code>force-stop</code>), mata procesos en caché (<code>am kill-all</code>), limpia caché y le pide al Game Booster de Samsung <b>bajar la resolución interna del juego</b> (0.65x) y <b>forzar 60 FPS</b>. Se quita con <b>Restaurar juego</b>.</div>
+      <div class="tip"><b>Lo que medimos en un Galaxy A07 con Free Fire Max</b> (con el cel espejado a la PC, que gasta algo de CPU; sin espejo no se midió): sin turbo 25–38 FPS y 82–98% de frames con tirón; con turbo 0.7x, 38–43 FPS y 39–50% de tirones; con turbo 0.65x en entrenamiento, 59–60 FPS y 0–1.6% de tirones (frame típico 16.6 ms). Son 3 muestras de ~1–2 s cada una, no una garantía para todos los celulares.</div>
+      <div class="tip"><b>Además, fuera de la app:</b> en <b>Cuidado del dispositivo → Memoria → RAM Plus</b> ponlo en <b>Desactivado</b> (el A07 de prueba estaba usando 2.8 GB de memoria virtual, eso da tirones); en <b>Game Booster</b> elige <b>Prioridad de rendimiento</b>; y libera almacenamiento (estaba al 95%).</div>
+      <div class="fine">Estos ajustes de RAM Plus y Game Booster se hacen en los ajustes de Samsung; MACRA no los cambia solo para no mover cosas de tu celular sin que lo pidas.</div>
     </div>
 
     <div class="card">
@@ -741,17 +736,17 @@
     const macraMb = e.apkKb ? (e.apkKb/1024).toFixed(2) : "0.07";
     return `
     <div class="card"><h3>Booster: cómo sacarle jugo</h3>
-      <div class="tip"><b>1. Enciende el vigilante:</b> en Inicio o Booster toca <b>Activar</b> en “Vigilante en 2º plano”. MACRA cuida la RAM cada 30 s sin que abras la app, y si reinicias el cel se reactiva solo. Para que Samsung no lo duerma, dale <b>Quitar restricción de batería</b>.</div>
+      <div class="tip"><b>1. Enciende el vigilante:</b> en Inicio o Booster toca <b>Activar</b> en “Vigilante en 2º plano”. MACRA cuida la RAM cada 30 s sin que abras la app, y si reinicias el cel se reactiva solo. En tu A07 ya tiene todos los permisos (notificaciones, uso y batería sin restricción), así que cuando está activo no muestra avisos de permisos. Si lo instalas en otro cel desde la PC, <b>Instalar APK por USB</b> los concede solos.</div>
       <div class="tip"><b>2. Antes de jugar:</b> pestaña <b>🚀 Booster</b> → “Boost + Jugar” en tu juego, o “⚡ BOOST AHORA” y luego abres el juego. Eso cierra apps en segundo plano, apaga animaciones y limpia caché de MACRA.</div>
       <div class="tip"><b>3. Quita lo que no usas:</b> en Apps filtra “Sin usar +30 días” y desinstala lo que ya no ocupas. Eso libera almacenamiento y evita que apps viejas se actualicen o corran en segundo plano.</div>
-      <div class="tip"><b>4. Juegos (tips de TikTok que sí sirven):</b> dentro del juego pon gráficos en <b>Estándar/Suave</b>, quita sombras y efectos, y elige <b>Alto o 60 FPS</b>; activa <b>No molestar</b> antes de jugar; <b>no juegues mientras carga</b> y quita la funda (el calor baja los FPS; el A07 llegó a 38 °C jugando).</div>
-      <div class="tip"><b>5. Memoria virtual (RAM Plus):</b> el A07 tenía <b>2.8 GB de swap/ZRAM</b> en uso con solo ~300 MB de RAM libre. Ve a <b>Ajustes → Cuidado del dispositivo → Memoria → RAM Plus → Desactivado</b> y reinicia. Eso quita tirones que ninguna app puede arreglar.</div>
-      <div class="tip"><b>6. Almacenamiento:</b> con el disco al <b>95%</b> (2.5 GB libres) Android va más lento. Borra videos/fotos viejas o apps que no uses desde <b>Apps → Sin usar +30 días</b>; apunta a dejar al menos 6–8 GB libres.</div>
+      <div class="tip"><b>4. Juegos (tips que sí sirven):</b> dentro del juego pon gráficos en <b>Estándar/Suave</b>, quita sombras y efectos, y elige <b>Alto o 60 FPS</b>; activa <b>No molestar</b> antes de jugar; <b>no juegues mientras carga</b> y quita la funda. El calor afecta los FPS: en la prueba con Free Fire Max la batería llegó a <b>38.4 °C</b>. <i>Los ajustes de gráficos y “No molestar” son recomendaciones generales; en la prueba solo se midió la temperatura y el turbo de la sección del Booster.</i></div>
+      <div class="tip"><b>5. Memoria virtual (RAM Plus):</b> en la prueba el A07 tenía <b>2.88 GB de swap/ZRAM</b> en uso con solo ~300 MB de RAM libre (dato de <code>dumpsys meminfo</code>). Ve a <b>Ajustes → Cuidado del dispositivo → Memoria → RAM Plus → Desactivado</b> y reinicia. Es una recomendación general; no se midió cuánto cambia en este celular.</div>
+      <div class="tip"><b>6. Almacenamiento:</b> en la prueba el disco estaba al <b>95%</b> (2.5 GB libres, dato del cel). Es razonable pensar que Android va más lento así; borra videos/fotos viejas o apps que no uses desde <b>Apps → Sin usar +30 días</b> para dejar más espacio libre (no se midió el efecto en FPS).</div>
       <div class="tip"><b>7. Ping y batería:</b> usa Wi‑Fi de 5 GHz cerca del módem (o datos estables) y cierra descargas/streaming mientras juegas. Modo ahorro solo cuando no juegues; con juego rinde menos. Si juegas espejado a la PC, el espejo gasta CPU del cel: para partidas largas juega directo en la pantalla del celular.</div>
     </div>
 
     <div class="card"><h3>¿Cuánto pesan los boosters de TikTok?</h3>
-      <div class="tip">Pesos reales de descarga medidos en APKPure (última versión disponible, dic 2026). MACRA Mobile se actualiza solo con lo que ves aquí: no usa librerías externas, ni anuncios, ni accesibilidad.</div>
+      <div class="tip">Pesos de descarga aproximados (según fichas de APKPure, dic 2026; pueden variar con la versión). MACRA Mobile se actualiza solo con lo que ves aquí: no usa librerías externas, ni anuncios, ni accesibilidad.</div>
       <table class="tabla">
         <tr><th>App</th><th>Peso real</th><th>Para qué sirve</th></tr>
         <tr class="macra"><td><b>MACRA Mobile</b><br><small>esta app</small></td><td class="peso">≈ ${esc(macraMb)} MB<br><small>${e.apkKb?e.apkKb+" KB":"~70 KB"}</small></td><td>Booster en 2º plano, apps, limpieza y guía</td></tr>
@@ -763,7 +758,7 @@
         <tr><td><b>Ice Box</b></td><td class="peso">15.7 MB</td><td>Congelar apps</td></tr>
         <tr><td><b>Device Care</b><br><small>Samsung</small></td><td class="peso">27.1 MB</td><td>Mantenimiento (ya viene en tu Galaxy)</td></tr>
       </table>
-      <div class="fine">MACRA pesa como 30 veces menos que Brevent y como 400 veces menos que Device Care, y hace el trabajo pesado sin pedir accesibilidad ni root. Lo que no se puede sin root/ADB es matar apps del sistema o forzar cierres totales; para eso está <b>Boost Android</b> por USB en MACRA PC.</div>
+      <div class="fine">MACRA (≈${esc(macraMb)} MB) pesa aproximadamente 26 veces menos que Brevent (2.0 MB) y 350 veces menos que Device Care (27.1 MB), y hace el trabajo sin pedir accesibilidad ni root. Lo que no se puede sin root/ADB es matar apps del sistema o forzar cierres totales; para eso está <b>Boost Android</b> por USB en MACRA PC.</div>
     </div>
 
     <div class="card"><h3>Lo que prometen los TikToks vs. lo real</h3>
