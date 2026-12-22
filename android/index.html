@@ -7,9 +7,9 @@
 <title>MACRA Mobile · by @pgampleys</title>
 <style>
   :root{
-    --bg:#070910; --bg2:#0d1220; --card:#121829; --card2:#1a2238; --line:#24304d;
-    --txt:#eef3ff; --dim:#8b98b8; --cyan:#00e5ff; --pink:#ff2d78; --green:#22e06b;
-    --yellow:#facc15; --red:#ff4d5e; --violet:#8b5cf6; --blue:#3b82f6;
+    --bg:#050a24; --bg2:#0a1240; --card:#0d1838; --card2:#14245a; --line:#1e3a7a;
+    --txt:#eef6ff; --dim:#93a8d6; --cyan:#2fd8ff; --pink:#ff2d78; --green:#22e06b;
+    --yellow:#facc15; --red:#ff4d5e; --violet:#3b82f6; --blue:#2f6bff;
   }
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
   html,body{margin:0;padding:0;background:var(--bg);color:var(--txt);
@@ -187,6 +187,92 @@
     display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 0;border-radius:13px;letter-spacing:.2px}
   nav button .ic{font-size:19px;line-height:1}
   nav button.on{color:var(--cyan);background:rgba(0,229,255,.08);text-shadow:0 0 12px rgba(0,229,255,.5)}
+  /* ====== Tema GearUP-style: azul profundo + cian electrico ====== */
+  body{background:
+      radial-gradient(700px 460px at 85% -8%, rgba(47,107,255,.45), transparent 62%),
+      radial-gradient(620px 420px at -15% 12%, rgba(47,216,255,.22), transparent 60%),
+      radial-gradient(700px 420px at 50% 112%, rgba(47,107,255,.30), transparent 62%),
+      linear-gradient(180deg,#040a22 0%,#071238 48%,#040a22 100%);
+    background-attachment:fixed}
+  header{background:linear-gradient(180deg,rgba(4,10,34,.97) 70%,rgba(4,10,34,0));}
+  .logo{background:linear-gradient(140deg,#2fd8ff 0%,#2f6bff 55%,#5b8cff 100%);
+    box-shadow:0 0 22px rgba(47,216,255,.55), inset 0 0 10px rgba(255,255,255,.22);animation:none}
+  .btxt b{font-size:22px;letter-spacing:2px;background:linear-gradient(90deg,#ffffff,#7fe9ff 55%,#4d8dff);
+    -webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:0 0 18px rgba(47,216,255,.35)}
+  .btxt b span{color:var(--cyan);-webkit-text-fill-color:var(--cyan)}
+  .btxt small{color:#7fb4ff}
+  .card,.meter,.app,.vig,footer.credits{background:linear-gradient(165deg,rgba(16,32,86,.92),rgba(8,18,54,.94));
+    border-color:#1d3c86;border-radius:22px;box-shadow:0 10px 30px rgba(0,8,40,.55), inset 0 1px 0 rgba(120,190,255,.10)}
+  .card h3{color:#7fb4ff;letter-spacing:1.4px}
+  .meter{background:linear-gradient(160deg,rgba(19,40,104,.95),rgba(8,18,54,.95))}
+  .bar i{background:linear-gradient(90deg,#2fd8ff,#2f6bff)}
+  .ico{background:linear-gradient(140deg,#2fd8ff,#2f6bff);color:#04102e;border-radius:14px}
+  .ico.game{background:linear-gradient(140deg,#ff9f43,#ff3d71)}
+  .btn{border-radius:16px;background:#122056;border-color:#23418f}
+  .btn.primary{background:linear-gradient(90deg,#2fd8ff,#2f6bff);box-shadow:0 8px 24px rgba(47,107,255,.45);color:#03122e}
+  .btn.boost{background:linear-gradient(90deg,#22d3ee 0%,#2f6bff 55%,#5b8cff 100%);background-size:200% 100%;
+    color:#ffffff;border-radius:99px;font-size:22px;letter-spacing:1px;
+    box-shadow:0 0 0 1px rgba(140,220,255,.45), 0 12px 34px rgba(47,107,255,.55), 0 0 42px rgba(47,216,255,.35);
+    text-shadow:0 2px 10px rgba(0,20,60,.55)}
+  .btn.ghost{background:rgba(18,32,86,.62);border-color:#23418f}
+  .hero{background:
+      radial-gradient(360px 240px at 50% -10%, rgba(47,216,255,.32), transparent 70%),
+      linear-gradient(170deg,#122a72 0%,#0a1850 48%,#060d30 100%);
+    border:1px solid #2a55b8;border-radius:28px;padding:18px 16px 16px;
+    box-shadow:0 16px 44px rgba(0,8,40,.6), inset 0 1px 0 rgba(120,190,255,.18)}
+  .hero:before{inset:-35% -25% auto auto;width:260px;height:260px;background:radial-gradient(circle,rgba(47,216,255,.30),transparent 65%)}
+  .hero .tag{color:#7fe9ff;letter-spacing:1.8px}
+  .hero .htitle{font-size:26px;letter-spacing:.5px}
+  .hero .htitle span{background:linear-gradient(90deg,#7fe9ff,#ffffff 45%,#6ea8ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .hero .big{font-size:36px;color:#fff;text-shadow:0 0 24px rgba(47,216,255,.35)}
+  .res .box{background:rgba(10,24,72,.72);border-color:#24468f;border-radius:16px}
+  .res .box .k{color:#7fb4ff}
+  .vig{background:linear-gradient(160deg,rgba(16,36,96,.94),rgba(7,16,48,.94))}
+  .vig.on{border-color:rgba(34,224,107,.6);box-shadow:0 0 26px rgba(34,224,107,.20)}
+  .vig-btn{border-radius:99px}
+  .chip{border-color:#24468f;background:#0c1a48;color:#9db8e8}
+  .chip.on{background:rgba(47,216,255,.14);border-color:var(--cyan);color:#7fe9ff}
+  .play{background:linear-gradient(90deg,#2fd8ff,#2f6bff);color:#02132f;border-radius:99px;padding:10px 16px;
+    box-shadow:0 4px 14px rgba(47,107,255,.45)}
+  .del{background:linear-gradient(90deg,#c81e3a,#ff4d5e);border-radius:99px}
+  .close-b{background:#1b3577;border-radius:99px}
+  nav{background:rgba(5,12,40,.96);border-top:1px solid #1a3578;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
+  nav button{font-size:10.5px;font-weight:800;gap:4px;color:#7f97c9}
+  nav button .ic{font-size:20px;filter:grayscale(.35) brightness(.95)}
+  nav button.on{color:#7fe9ff;background:radial-gradient(60% 80% at 50% 100%,rgba(47,216,255,.22),rgba(47,216,255,.05));
+    text-shadow:0 0 14px rgba(47,216,255,.75)}
+  nav button.on .ic{filter:none;transform:translateY(-1px)}
+  .toast{background:#0b1c4c;border-color:var(--cyan);border-radius:18px}
+  input[type=search]{background:#0c1a48;border-color:#24468f;border-radius:16px}
+  .tip{background:rgba(11,26,74,.88);border-color:#24468f;border-radius:18px}
+  .banner{border-radius:18px}
+  /* Boton principal circular tipo GearUP */
+  .ring-wrap{display:flex;flex-direction:column;align-items:center;gap:10px;margin:6px 0 4px}
+  .ring{position:relative;width:172px;height:172px;border-radius:50%;border:0;padding:0;cursor:pointer;flex-shrink:0;
+    background:
+      radial-gradient(circle at 50% 38%, #2f6bff 0%, #16308a 46%, #081440 72%);
+    box-shadow:0 0 0 2px rgba(120,220,255,.55), 0 0 34px rgba(47,216,255,.55),
+      inset 0 0 26px rgba(47,216,255,.35), 0 16px 36px rgba(0,8,40,.6);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;
+    animation:ringpulso 2.6s ease-in-out infinite}
+  .ring:before{content:"";position:absolute;inset:-9px;border-radius:50%;
+    border:2px solid rgba(47,216,255,.45);border-top-color:#8ff0ff;border-bottom-color:transparent;
+    animation:ringgiro 5s linear infinite}
+  .ring:active{transform:scale(.96)}
+  .ring .rayo{font-size:34px;line-height:1;filter:drop-shadow(0 0 10px rgba(140,240,255,.9))}
+  .ring .rtxt{font-size:23px;font-weight:900;letter-spacing:1.6px;margin-top:2px;
+    background:linear-gradient(90deg,#ffffff,#8ff0ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .ring .rsub{font-size:10.5px;font-weight:800;letter-spacing:1.2px;color:#9fd8ff;margin-top:2px;text-transform:uppercase}
+  @keyframes ringpulso{0%,100%{box-shadow:0 0 0 2px rgba(120,220,255,.55),0 0 30px rgba(47,216,255,.45),inset 0 0 26px rgba(47,216,255,.32),0 16px 36px rgba(0,8,40,.6)}
+    50%{box-shadow:0 0 0 2px rgba(140,230,255,.85),0 0 52px rgba(47,216,255,.75),inset 0 0 34px rgba(80,200,255,.5),0 16px 36px rgba(0,8,40,.6)}}
+  @keyframes ringgiro{to{transform:rotate(360deg)}}
+  .tech{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%;margin-top:4px}
+  .tech .t{background:rgba(10,24,72,.75);border:1px solid #24468f;border-radius:15px;padding:9px 6px;text-align:center}
+  .tech .t .ti{font-size:17px;line-height:1.2}
+  .tech .t .tt{font-size:10.5px;font-weight:800;color:#cfe4ff;margin-top:3px;letter-spacing:.3px}
+  .tech .t .ts{font-size:9.5px;color:#7fb4ff;font-weight:700;margin-top:1px}
+  .tech .t.ok{border-color:rgba(47,216,255,.7);box-shadow:0 0 16px rgba(47,216,255,.18)}
+  .gear-hint{font-size:10.5px;color:#8fb4ea;text-align:center;letter-spacing:.3px;margin-top:2px}
   .toast{position:fixed;left:14px;right:14px;bottom:92px;background:#101827;border:1px solid var(--cyan);
     color:var(--txt);padding:12px 14px;border-radius:15px;font-size:13px;z-index:20;display:none;
     box-shadow:0 10px 34px rgba(0,0,0,.6),0 0 22px rgba(0,229,255,.18);line-height:1.4}
@@ -200,7 +286,7 @@
     </div>
     <div class="btxt">
       <b>MACRA<span>.</span></b>
-      <small>BY @PGAMPLEYS</small>
+      <small>GAME BOOSTER · BY @PGAMPLEYS</small>
     </div>
     <small id="dev" class="devchip"></small>
   </div>
@@ -572,18 +658,30 @@
           <div class="name">${esc(g.nombre)}</div>
           <div class="meta"><span class="sz">${fmtMB(mb(g.bytes))}</span></div>
         </div>
-        <button class="play" onclick="MacraAcciones.boostYJugar('${esc(g.paquete)}', '${esc(g.nombre).replace(/'/g,"\\'")}')">🚀 Boost + Jugar</button>
+        <button class="play" onclick="MacraAcciones.boostYJugar('${esc(g.paquete)}', '${esc(g.nombre).replace(/'/g,"\\'")}')">⚡ Boost</button>
       </div>`).join("");
 
+    const pct = e ? e.ramPct : 0;
+    const libre = e ? e.ramLibreMb : "—";
     return `
     ${cardVigilante()}
 
     <div class="hero">
-      <div class="tag">🎮 Booster para juegos</div>
-      <div class="htitle"><span>MÁXIMO RENDIMIENTO</span></div>
-      <div class="big">${e?e.ramPct:0}% <small>RAM usada · ${e?e.ramLibreMb:"—"} MB libres</small></div>
-      <div class="fine" style="margin-top:0">Un tap: cierra apps en 2º plano, limpia caché de MACRA y apaga animaciones del sistema antes de jugar.</div>
-      <button class="btn boost" onclick="MacraAcciones.boost()">⚡ BOOST AHORA</button>
+      <div class="tag" style="text-align:center">⚡ MACRA BOOSTER · PARA JUEGOS</div>
+      <div class="ring-wrap">
+        <button class="ring" onclick="MacraAcciones.boost()" aria-label="Boost ahora">
+          <span class="rayo">⚡</span>
+          <span class="rtxt">BOOST</span>
+          <span class="rsub">Toca para acelerar</span>
+        </button>
+        <div class="gear-hint">RAM en uso ahora: <b style="color:#8ff0ff">${pct}%</b> · ${libre} MB libres</div>
+      </div>
+      <div class="tech">
+        <div class="t ${animOff?'ok':''}"><div class="ti">🎞️</div><div class="tt">Animaciones</div><div class="ts">${anim===null?"—":(animOff?"en 0 ✅":"normales")}</div></div>
+        <div class="t ${escritura?'ok':''}"><div class="ti">🧹</div><div class="tt">Apps 2º plano</div><div class="ts">${escritura?"cierre real":"cierre suave"}</div></div>
+        <div class="t ok"><div class="ti">🚀</div><div class="tt">Caché MACRA</div><div class="ts">se limpia</div></div>
+      </div>
+      <div class="fine" style="margin-top:10px;text-align:center">Un tap: pide cerrar apps en 2º plano, limpia la caché de MACRA y apaga las animaciones del sistema antes de jugar.</div>
       <div class="row">
         <button class="btn ghost" onclick="MacraAcciones.restaurarAnim()">♻️ Restaurar animaciones</button>
         <button class="btn ghost" onclick="MacraAcciones.boost()">🔁 Re-boost</button>

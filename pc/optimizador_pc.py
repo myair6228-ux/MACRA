@@ -1716,6 +1716,16 @@ def panel_pc(parent=None, progreso_fn=None):
                 win.after(0, lambda: messagebox.showinfo("Pantalla", msg, parent=win))
         hilo(_t)
 
+    def abrir_stream():
+        serial = _serial_pant()
+        def _do():
+            ok, msg = pantalla_pc.iniciar_stream_propio(serial, sin_bordes=var_bordes.get())
+            if not ok:
+                messagebox.showinfo("Transmitir (MACRA)", msg, parent=win)
+            estado("Transmision MACRA (sin scrcpy) cerrada." if ok else msg)
+            lbl_pant_dev.config(text="Transmision MACRA (sin scrcpy) cerrada." if ok else msg)
+        win.after(0, _do)
+
     def detener_pant():
         def _t():
             n = pantalla_pc.detener_todos()
@@ -1799,7 +1809,8 @@ def panel_pc(parent=None, progreso_fn=None):
             win.after(0, lambda: lbl_pant_dev.config(text=msg))
         hilo(_t)
 
-    boton(fila_acc, "Abrir espejo + control", "#2e7d32", abrir_pant).pack(side="left")
+    boton(fila_acc, "▶ Transmitir con scrcpy (rápido)", "#2e7d32", abrir_pant).pack(side="left")
+    boton(fila_acc, "📡 Transmitir SIN scrcpy (MACRA propio)", "#0277bd", abrir_stream).pack(side="left", padx=6)
     boton(fila_acc, "Detener espejo", "#b71c1c", detener_pant).pack(side="left", padx=6)
     boton(fila_acc, "Instalar / actualizar scrcpy", "#455a64", instalar_scrcpy_btn).pack(side="left", padx=6)
     boton(fila_acc, "¿Como activar Depuracion USB?", "#6a1b9a", guia_adb).pack(side="left", padx=6)

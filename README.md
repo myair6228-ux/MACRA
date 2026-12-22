@@ -14,6 +14,7 @@ MACRA es una app (Android) + programa de escritorio (Windows) para **limpiar app
 - **🏠 Inicio:** RAM, almacenamiento, batería/temperatura, apps instaladas y accesos rápidos.
 - **📦 Apps:** lista de apps con tamaño y última vez que las usaste; filtros **Grandes (+100 MB)**, **Sin usar +30 días**, **De usuario**, **Todas**. Desinstala con la ventana de confirmación de Android. Las apps de sistema no se tocan.
 - **🚀 Booster (para juegos):**
+  - **Diseño tipo GearUP:** azul profundo con brillos cian, botón circular **⚡ BOOST** con anillo animado y filas de juegos con botón azul “⚡ Boost”.
   - **Vigilante en 2º plano:** boost automático cada 30 s (cierra apps de usuario en segundo plano, limpia la caché de MACRA y mantiene las animaciones en 0), con notificación fija para apagarlo y reactivación al reiniciar el celular. Ligero: sin root, sin accesibilidad y sin bucles despiertos.
   - Lista tus **juegos instalados** con botón **“Boost + Jugar”**: aplica el boost y abre el juego.
   - **⚡ BOOST AHORA**: pide a Android cerrar apps de usuario en segundo plano (hasta 97 apps revisadas), limpia la caché de MACRA y **apaga las animaciones del sistema** (`window/transition/animator scale = 0`).
@@ -44,6 +45,7 @@ MACRA es una app (Android) + programa de escritorio (Windows) para **limpiar app
   - **Sin el aviso de “Compartir pantalla”:** scrcpy captura por ADB, no por MediaProjection, así que Android no pide permiso cada vez. Solo hace falta activar Depuración USB **una vez**; no existe forma de que una app lo active sola (Android lo bloquea por seguridad), y MACRA no promete lo imposible.
   - **Control con teclado/mouse** activable/desactivable con una casilla (si lo apagas, solo espejo). También puedes elegir **audio del cel**, **calidad máxima**, mantener la pantalla encendida y **ventana sin bordes de Windows** (sin marcos grises).
   - Descarga **scrcpy 5.1** automáticamente la primera vez (~11 MB) si no está; también hay botón para instalarlo/actualizarlo.
+  - **Modo MACRA propio (sin scrcpy):** botón **“📡 Transmitir SIN scrcpy (MACRA propio)”**. Usa solo ADB (`screencap` en bucle) y una ventana propia de MACRA: ver pantalla, tocar, deslizar y “atrás” con el mouse. Más lento (~3–5 fps) pero 100% MACRA y sin descargar scrcpy.
   - **iPhone:** Apple no permite espejo ni control por apps de terceros. Incluye guía para *verlo* con AirPlay (5KPlayer/AirServer en Windows o QuickTime en Mac), **sin control**.
 
 > **¿Te sale el aviso nuevo de Google de que la app “debe ser de Play Store”?** Es el filtro de apps desconocidas / verificación de desarrollador de Android 17 + Play Protect, no algo que la APK pueda saltarse desde dentro (va firmada y lista, pero Google exige registro de desarrollador para instalar desde el celular). La forma de saltarlo en tu Galaxy A07 es: conecta el cel a la PC por USB y usa **“Instalar APK por USB (sin Play Store)”** o **“Quitar aviso de Play Store (ADB)”** en MACRA PC. A mano sería:
@@ -113,6 +115,7 @@ python pc\optimizador_pc.py android sin-playstore
 python pc\optimizador_pc.py android instalar C:\ruta\MACRA_Mobile.apk
 python pc\optimizador_pc.py pantalla estado
 python pc\optimizador_pc.py pantalla abrir
+python pc\optimizador_pc.py pantalla stream
 python pc\optimizador_pc.py pantalla tcpip 5555
 python pc\optimizador_pc.py pantalla wifi 192.168.1.50
 python pc\optimizador_pc.py pantalla detener

@@ -365,8 +365,11 @@ def iniciar_espejo(serial=None, sin_bordes=True, control=True, audio=False,
         pass
 
     try:
+        log_path = Path(tempfile.gettempdir()) / "macra_scrcpy.log"
+        log = open(log_path, "w", encoding="utf-8", errors="replace")
         p = subprocess.Popen(args, cwd=str(dir_scrcpy()), env=_env_adb(),
-                             creationflags=CREATE_NO_WINDOW)
+                             stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                             creationflags=0x00000008)  # DETACHED_PROCESS: sobrevive al cerrar el panel/CLI
         _PROCS.append((d["serial"], p, args))
         return True, f"Espejo abierto: {d['modelo']} ({d['serial']}). Control con teclado/mouse: {'si' if control else 'no'}."
     except Exception as e:
@@ -399,7 +402,181 @@ def detener_espejo(serial=None):
 
 
 def detener_todos():
-    return detener_espejo(None)
+    n = detener_espejo(None)
+    # Las ventanas abiertas desde otra ejecucion (panel/CLI distintos) no estan en _PROCS:
+    if n == 0:
+        rc, out = _run(["taskkill", "/IM", "scrcpy.exe", "/F"], timeout=15)
+        if rc == 0:
+            n = out.count("SUCCESS") or out.lower().count("correctamente") or 1
+    return n
+
+
+# ------------------------------------------------------------------ modo propio (SIN scrcpy)
+_STREAMS = []  # ventanas Tk abiertas
+
+
+def _stream_frame_comando(serial):
+    return [adb_exe(), "-s", serial, "exec-out", "screencap", "-p"]
+
+
+def _stream_tap(serial, x, y):
+    _run([adb_exe(), "-s", serial, "shell", "input", "tap", str(int(x)), str(int(y))], timeout=10)
+
+
+def _stream_swipe(serial, x1, y1, x2, y2, ms=250):
+    _run([adb_exe(), "-s", serial, "shell", "input", "swipe", str(int(x1)), str(int(y1)),
+          str(int(x2)), str(int(y2)), str(int(ms))], timeout=10)
+
+
+def _stream_key(serial, keycode):
+    _run([adb_exe(), "-s", serial, "shell", "input", "keyevent", str(int(keycode))], timeout=10)
+
+
+def iniciar_stream_propio(serial=None, sin_bordes=True, ancho=380):
+    """Ventana Tk propia de MACRA que transmite por ADB (screencap en bucle) sin usar scrcpy.
+    Mas lento que scrcpy (~3-5 fps) pero 100% MACRA: ver + tocar/deslizar/back/home.
+    Devuelve (ok, mensaje)."""
+    d = _primer_dispositivo(serial)
+    if not d or d["estado"] != "device":
+        return False, "No hay ningun Android listo por ADB (USB o Wi-Fi)."
+    adb = adb_exe()
+    if not adb:
+        return False, "No encontre adb."
+    try:
+        import base64
+        import threading
+        import tkinter as tk
+    except Exception as e:
+        return False, "Tkinter no esta disponible: " + str(e)
+
+    ser = d["serial"]
+    raiz = tk.Tk() if not tk._default_root else tk.Toplevel()
+    top = raiz
+    try:
+        top.title("MACRA Stream · " + d["modelo"])
+        top.configure(bg="#050a24")
+        if sin_bordes:
+            top.overrideredirect(True)
+        top.attributes("-topmost", True)
+    except Exception:
+        pass
+
+    estado = {"w": 720, "h": 1600, "img": None, "vivo": True, "ultimo": None, "pres": None}
+
+    lienzo = tk.Canvas(top, bg="#050a24", highlightthickness=0, bd=0)
+    lienzo.pack(fill="both", expand=True)
+    pie = tk.Label(top, text="MACRA Stream (modo propio, sin scrcpy) · clic = tocar · arrastrar = deslizar · clic derecho = atras · Esc = cerrar",
+                   bg="#0a1850", fg="#8ff0ff", font=("Segoe UI", 8), pady=4)
+    pie.pack(fill="x")
+    etiqueta = lienzo.create_text(10, 10, anchor="nw", text="Conectando...", fill="#8ff0ff", font=("Segoe UI", 10, "bold"))
+    imagen_id = [None]
+
+    def cerrar(_e=None):
+        estado["vivo"] = False
+        _STREAMS[:] = [s for s in _STREAMS if s is not top]
+        try:
+            top.destroy()
+        except Exception:
+            pass
+
+    top.bind("<Escape>", cerrar)
+    top.protocol("WM_DELETE_WINDOW", cerrar)
+
+    def a_telefono(ev):
+        return ev.x * estado["w"] / max(1, estado.get("dw") or 1), ev.y * estado["h"] / max(1, estado.get("dh") or 1)
+
+    def presionar(ev):
+        if ev.num == 3:  # clic derecho = atras
+            _stream_key(ser, 4)
+            return
+        tx, ty = a_telefono(ev)
+        estado["pres"] = (ev.x, ev.y, tx, ty)
+
+    def soltar(ev):
+        p = estado["pres"]
+        estado["pres"] = None
+        if not p:
+            return
+        dx = abs(ev.x - p[0]); dy = abs(ev.y - p[1])
+        if dx < 6 and dy < 6:
+            _stream_tap(ser, p[2], p[3])
+        else:
+            x2, y2 = a_telefono(ev)
+            _stream_swipe(ser, p[2], p[3], x2, y2)
+
+    lienzo.bind("<ButtonPress-1>", presionar)
+    lienzo.bind("<ButtonRelease-1>", soltar)
+    lienzo.bind("<ButtonPress-3>", lambda e: _stream_key(ser, 4))
+
+    def capturar():
+        rc, out = 1, ""
+        try:
+            r = subprocess.run(_stream_frame_comando(ser), capture_output=True, timeout=12,
+                               creationflags=CREATE_NO_WINDOW)
+            if r.returncode == 0 and r.stdout[:8] == b"\x89PNG\r\n\x1a\n":
+                return r.stdout
+            # adb antiguo en Windows a veces traduce \n: reintento con shell + base64
+            r2 = subprocess.run([adb, "-s", ser, "exec-out", "screencap", "-p"], capture_output=True, timeout=12,
+                                creationflags=CREATE_NO_WINDOW)
+            if r2.stdout[:8] == b"\x89PNG\r\n\x1a\n":
+                return r2.stdout
+        except Exception:
+            pass
+        return None
+
+    def loop():
+        if not estado["vivo"]:
+            return
+        try:
+            png = capturar()
+            if png:
+                img = tk.PhotoImage(data=base64.b64encode(png))
+                cw = max(1, lienzo.winfo_width())
+                f = max(1, int(round(img.width() / cw)))
+                if f > 1:
+                    img = img.subsample(f)
+                estado["w"], estado["h"] = img.width() * (1 if f == 1 else 1), img.height()
+                # dimensiones reales del telefono (la imagen ya reducida se muestra tal cual)
+                if estado.get("escala") != f:
+                    estado["escala"] = f
+                estado["dw"], estado["dh"] = img.width(), img.height()
+                estado["w"] = img.width() * f
+                estado["h"] = img.height() * f
+                if imagen_id[0] is None:
+                    imagen_id[0] = lienzo.create_image(0, 0, anchor="nw", image=img)
+                else:
+                    lienzo.itemconfigure(imagen_id[0], image=img)
+                estado["img"] = img
+                geo = (img.width(), img.height())
+                if estado.get("geo") != geo:
+                    estado["geo"] = geo
+                    try:
+                        top.geometry(f"{img.width()}x{img.height() + 26}")
+                        lienzo.configure(width=img.width(), height=img.height())
+                    except Exception:
+                        pass
+                lienzo.configure(scrollregion=(0, 0, max(cw, img.width()), img.height()))
+                lienzo.itemconfigure(etiqueta, state="hidden")
+                if not estado["vivo"]:
+                    return
+        except Exception as e:
+            try:
+                lienzo.itemconfigure(etiqueta, text="Error: " + str(e)[:60])
+            except Exception:
+                pass
+        top.after(15, loop)
+
+    try:
+        top.geometry(f"{ancho}x{int(ancho * 2.1)}+120+60")
+    except Exception:
+        pass
+    _STREAMS.append(top)
+    top.after(50, loop)
+    try:
+        top.mainloop()
+    except Exception:
+        pass
+    return True, "Transmision MACRA (sin scrcpy) cerrada."
 
 
 def estado_pantalla():
@@ -430,6 +607,11 @@ def _cli(argv):
         ok, msg = iniciar_espejo(serial, sin_bordes=("--con-bordes" not in argv),
                                  control=("--sin-control" not in argv),
                                  audio=("--audio" in argv))
+        print(msg)
+        return 0 if ok else 1
+    if sub == "stream":
+        serial = argv[2] if len(argv) > 2 else None
+        ok, msg = iniciar_stream_propio(serial)
         print(msg)
         return 0 if ok else 1
     if sub == "detener":
