@@ -2591,7 +2591,7 @@ def panel_pc(parent=None, progreso_fn=None):
         if _ip is None:
             return
         if not messagebox.askyesno("Firewall de Windows",
-                                   "¿Permitir que tu celular se conecte al panel?\n\nSe pedirá permiso de administrador (UAC) para abrir el puerto 8765 (TCP) en el Firewall de Windows, para redes privadas y públicas. El puerto solo escucha mientras el panel esté encendido.",
+                                   "¿Permitir que tu celular se conecte al panel?\n\nSe pedirá permiso de administrador (UAC) para abrir el puerto 8791 (TCP) en el Firewall de Windows, para redes privadas y públicas. El puerto solo escucha mientras el panel esté encendido.",
                                    parent=win):
             return
         ok, msg = _ip.permitir_firewall()

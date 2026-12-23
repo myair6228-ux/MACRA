@@ -37,8 +37,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 VERSION = "1.4.0"
-PUERTO_DEFECTO = 8765
+PUERTO_DEFECTO = 8791  # 8765 lo usa DeskDock en esta PC; evitamos choque de puertos
 _ES_WINDOWS = (os.name == "nt")
+
+
+class _PanelServer(ThreadingHTTPServer):
+    # En Windows SO_REUSEADDR deja que dos programas escuchen el mismo puerto y las conexiones se pierdan.
+    allow_reuse_address = not _ES_WINDOWS
+    daemon_threads = True
 
 try:
     import iphone_panel_ui as _ui
@@ -952,8 +958,7 @@ def iniciar(puerto=None):
         _token = _token_archivo()
         try:
             _parar.clear()
-            _srv = ThreadingHTTPServer(("0.0.0.0", _puerto), _Handler)
-            _srv.daemon_threads = True
+            _srv = _PanelServer(("0.0.0.0", _puerto), _Handler)
         except Exception as e:
             _srv = None
             return {"ok": False, "url": None, "ip": ip_local(), "puerto": _puerto, "token": _token,
