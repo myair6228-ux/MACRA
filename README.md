@@ -34,7 +34,16 @@ MACRA es una app (Android) + programa de escritorio (Windows) para **limpiar app
   - **Aceleración del mouse desactivada** (apuntado más preciso en shooters).
   - **Perfil multimedia para juegos**: `NetworkThrottlingIndex`, `SystemResponsiveness`, prioridad GPU/CPU y categoría High/SFIO (estos piden admin; botón **“Ejecutar como administrador”**).
   - **Recorte de RAM** de procesos no esenciales (EmptyWorkingSet).
+  - **Nuevo en v1.4.0:** ajusta la energía del **procesador en corriente** (mínimo 5 %, máximo 100 %, todos los núcleos activos y enfriamiento activo; en el plan activo se aplicaron sin admin en la PC de prueba), mide la **RAM libre antes/después** (solo lo que de verdad cambió) y muestra **“Por qué va lenta”** con datos medidos: disco lleno, RAM, proceso que más consume y programas que arrancan solos. **Boost + Jugar** abre el juego con **prioridad alta** (menos tirones si la PC está cargada).
   - Botón **Restaurar boost PC** deja todo como estaba.
+- **🧹 Basura del sistema y ¿qué ocupa mi disco? (v1.4.0, pestaña Limpiar):**
+  - **Basura segura del sistema:** mide temporales del usuario/Windows, CrashDumps, caché de DirectX/Internet, shaders AMD/NVIDIA, caché de Windows Update y Optimización de entrega. El botón **“Limpiar basura del sistema (segura)”** borra solo lo viejo (más de 1–2 días) de esas carpetas; **no toca documentos, fotos, descargas ni la papelera**. En la PC de prueba liberó **128 MB** sin admin; la caché de Windows Update (**604 MB**) y `hiberfil.sys` (**6.14 GB**) requieren administrador.
+  - **Desactivar hibernación** (pide admin): apaga la hibernación y libera `hiberfil.sys` (se pierde Hibernar y el Inicio rápido).
+  - **Analizar qué ocupa espacio:** mide las carpetas más pesadas de Program Files, Program Files (x86), ProgramData, AppData (Local/Roaming), Windows, Documentos, Videos, Descargas, Escritorio y las apps instaladas más grandes. **Solo lee, no borra ni desinstala nada**; si se acaba el tiempo de escaneo lo marca como “incompleto”.
+- **📱 Panel Celular (v1.4.0, nuevo):** convierte tu celular (Android con **Chrome** o iPhone con **Safari**) en un panel para controlar la PC, estilo PhoneBox:
+  - En MACRA PC → pestaña **Panel Celular** → **Iniciar panel**: muestra el **enlace con clave** y un **QR**. Lo abres en el navegador del celular (misma Wi-Fi) y lo agregas a la pantalla de inicio (Chrome: menú ⋮ → *Añadir a pantalla de inicio* → *Instalar*; iPhone: Compartir → *Añadir a pantalla de inicio*).
+  - En el celular ves: **temperatura de la PC** (sensor ACPI de Windows; 81–94 °C medidos en la PC de prueba con el CPU cargado; si instalas LibreHardwareMonitor también lo lee), CPU, RAM, disco, batería/estado de carga y **Click rápido** (1–25 clics/s durante 5/10/30/120 s, o 1 clic; tope de seguridad 120 s) para “dar clic más rápido” en la PC. También: **Boost PC**, limpiar sistema (sin papelera), bloquear PC, multimedia, volumen, atajos de teclado y abrir apps (Explorador, Calculadora, Notas, Navegador, Configuración, Spotify, WhatsApp, iTunes…).
+  - **Real y límites:** ninguna web puede leer la temperatura interna del celular ni espejar su pantalla en Windows sin apps de terceros; la temperatura del panel es la de la **PC**. El celular y la PC deben estar en la misma Wi-Fi y **MACRA PC debe quedar abierto**. Si el celular no abre el enlace casi siempre es el **Firewall de Windows**: la pestaña muestra si tu Wi-Fi está como Pública y trae el botón **“Abrir puerto en Firewall (pide admin)”** (o acepta el aviso del Firewall al iniciar marcando *Redes públicas*). El **iPhone por USB** (con iTunes y *Confiar*) es opcional: solo se lee nombre, modelo, iOS y batería si el protocolo responde; en el EXE va sin `pymobiledevice3` (se usa el protocolo propio). El servidor es local, con clave en la URL y en la cabecera; la página sin clave no permite ejecutar acciones.
 - **Renderizado por juego:** detecta juegos/apps de **Steam, Epic y Riot** (y puedes **Agregar .exe...** de cualquier juego). Botón **🚀 Boost + Jugar**: aplica el boost, **fuerza la GPU de alto rendimiento** para ese `.exe` (`UserGpuPreferences → GpuPreference=2`) y lo abre. También **Forzar GPU alta** / **Quitar GPU alta** por separado.
 - **Red / ping:** botón **Medir ping** (Google 8.8.8.8 y Cloudflare 1.1.1.1: promedio, mín, máx y pérdida) y **Vaciar DNS** (admin). Para ping bajo de verdad: cable o Wi-Fi 5 GHz, cerrar descargas, y si usas ExitLag/GearUp que sea solo con ruta probada; ningún programa “mágico” baja la latencia de tu ISP.
 - **Boost Android por USB/Wi-Fi (ADB):** pestaña aparte, con el cel conectado y Depuración USB activada: muestra RAM/almacenamiento/batería y las apps de usuario con proceso vivo; **cierra apps en segundo plano con `force-stop` real** (nunca la app que estás viendo ni el juego abierto), cierra bloat seguro (Facebook system, DTI), mata procesos en caché (`am kill-all`), apaga animaciones y limpia cachés del sistema (`pm trim-caches`). También puedes cerrar apps seleccionadas. Incluye `adb` dentro del `.exe`.
@@ -58,7 +67,7 @@ MACRA es una app (Android) + programa de escritorio (Windows) para **limpiar app
 > adb install -r MACRA_Mobile.apk
 > ```
 > También en el cel: *Ajustes → Seguridad y privacidad → Play Protect → desactivar “Analizar apps con Play Protect”* y *Ajustes → Aplicaciones → Acceso especial → Instalar apps desconocidas → Chrome/Archivos → Permitir*. Con eso ya no salta el aviso; se puede reactivar después.
-- **Limpiar:** borra temporales de más de 3 días y vacía la papelera. No toca documentos personales.
+- **Limpiar:** borra temporales de más de 3 días y vacía la papelera. No toca documentos personales. (La basura del sistema y el desglose de disco están en MACRA PC, pestaña Limpiar: ver arriba.)
 
 ### 🍎 iPhone
 Apple no permite que una app liste ni desinstale otras apps. La app incluye una guía para limpiar desde *Ajustes → General → Almacenamiento del iPhone*. Tampoco permite espejo ni control de pantalla desde apps de terceros: en la pestaña **Pantalla** de MACRA PC hay una guía para verlo con AirPlay (solo ver, sin teclado/mouse).
@@ -96,7 +105,7 @@ Salida: `mobile_app\MACRA_Mobile.apk` (firmada con `macra_debug.keystore`; sirve
 ### EXE
 ```bat
 pip install -r pc\requirements.txt
-python -m PyInstaller --onefile --windowed --name MACRA_PC --icon assets\macra.ico --hidden-import booster_pc --hidden-import pantalla_pc --collect-submodules psutil --add-binary "adb.exe;." --add-binary "AdbWinApi.dll;." --add-binary "AdbWinUsbApi.dll;." pc\macra_pc_app.py
+python -m PyInstaller --onefile --windowed --name MACRA_PC --icon assets\macra.ico --hidden-import booster_pc --hidden-import pantalla_pc --hidden-import iphone_panel --hidden-import iphone_panel_ui --hidden-import iphone_panel_icon --hidden-import qrcode --exclude-module pymobiledevice3 --exclude-module PIL --collect-submodules psutil --add-binary "adb.exe;." --add-binary "AdbWinApi.dll;." --add-binary "AdbWinUsbApi.dll;." pc\macra_pc_app.py
 ```
 
 ### CLI de MACRA PC
@@ -108,6 +117,13 @@ python pc\optimizador_pc.py candidatas
 python pc\optimizador_pc.py inicio
 python pc\optimizador_pc.py boost
 python pc\optimizador_pc.py restaurar-boost
+python pc\optimizador_pc.py rendimiento
+python pc\optimizador_pc.py espacio basura
+python pc\optimizador_pc.py espacio limpiar
+python pc\optimizador_pc.py espacio apps
+python pc\optimizador_pc.py espacio analizar
+python pc\optimizador_pc.py panel-celular iniciar
+python pc\optimizador_pc.py panel-celular estado
 python pc\optimizador_pc.py juegos
 python pc\optimizador_pc.py ping 8.8.8.8
 python pc\optimizador_pc.py android estado
@@ -131,7 +147,9 @@ python pc\optimizador_pc.py limpiar --dias 3
 - En Android sin root/ADB una app **no puede forzar** a otra a cerrarse por completo; el boost local solo *pide* al sistema cerrar procesos en segundo plano. El cierre forzado real (`am force-stop`) se hace con **MACRA PC por USB (ADB)**.
 - Los “boosters/GFX/mod” de TikTok no dan FPS mágicos; lo que sí ayuda: menos apps en 2º plano, animaciones apagadas, plan de energía alto rendimiento, Game DVR apagado, GPU de alto rendimiento para el juego, espacio libre, buen Wi-Fi/cable y temperaturas bajas.
 - **Ajustes anti-lag que suelen recomendarse (y lo que sí se comprobó en el cel):** gráficos en Estándar/Suave, quitar sombras y efectos, FPS en Alto/60, “No molestar” al jugar, no cargar el cel mientras juegas y quitar la funda, **RAM Plus en Desactivado** (Cuidado del dispositivo → Memoria; en el A07 de prueba había 2.88 GB de swap/ZRAM en uso), liberar almacenamiento (estaba al 95%) y **turbo de juego por ADB** (`cmd game set --downscale 0.65 --fps 60 <paquete>`). *Honestidad: lo único medido en el cel fue el turbo (FPS/jank), la RAM libre antes/después del boost, el swap en uso, el almacenamiento al 95% y la temperatura; gráficos, “No molestar”, RAM Plus y liberar espacio son recomendaciones generales que no se midieron aquí. Tampoco se pudo abrir TikTok para buscar videos (pide cuenta).*
-- En PC los ajustes de `HKCU` se aplican sin admin; los de `HKLM` (perfil multimedia y prioridades de juegos) requieren el botón **“Ejecutar como administrador”**. Todo se guarda en `respaldos_pc/boost_pc_snapshot.json` y se revierte con **Restaurar boost PC**.
+- En PC los ajustes de `HKCU` se aplican sin admin; los de `HKLM` (perfil multimedia y prioridades de juegos) y la caché de Windows Update / apagar hibernación requieren el botón **“Ejecutar como administrador”**. Todo se guarda en `respaldos_pc/boost_pc_snapshot.json` y se revierte con **Restaurar boost PC**.
+- **Panel Celular:** el token se guarda en `datos/panel_iphone_token.txt`; sin la clave, `/api/estado` y `/api/accion` responden 403. Las acciones son lista blanca (no hay apagar equipo ni borrar archivos). El autoclicker hace clic izquierdo en la posición actual del cursor de la PC (no mueve el mouse ni escribe texto): no lo uses en juegos con anti-cheat. Limpiar desde el celular no vacía la papelera.
+- **Limpieza de basura del sistema:** solo borra archivos con más de 1–2 días dentro de temporales y cachés que Windows regenera; lo que está en uso o protegido se cuenta como error y no se fuerza. No sé qué apps usas: las apps grandes solo se **listan**; desinstalar es decisión tuya desde la pestaña Apps instaladas.
 - `macra_debug.keystore` es una firma de depuración para uso personal; para publicar en Play Store habría que firmar con una keystore propia.
 - `powershell`/ADB: la primera vez el cel muestra “¿Permitir depuración USB?” — hay que aceptar.
 

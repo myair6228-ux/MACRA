@@ -1071,6 +1071,276 @@ def tamano_temporales_estimado(dias=3):
 
 
 # ==============================================================================
+# Basura del sistema (lo que ocupa espacio sin que sea tuyo) + desglose de disco
+# ==============================================================================
+
+def _es_admin_win():
+    try:
+        return bool(ctypes.windll.shell32.IsUserAnAdmin()) if os.name == "nt" else False
+    except Exception:
+        return False
+
+
+def _carpetas_basura_sistema():
+    """(clave, etiqueta, ruta, horas_minimas, suele_pedir_admin). Solo Windows."""
+    if os.name != "nt":
+        return []
+    local = os.environ.get("LOCALAPPDATA", "")
+    win = os.environ.get("WINDIR", r"C:\Windows")
+    prog = os.environ.get("ProgramData", r"C:\ProgramData")
+    return [
+        ("temp_usuario", "Temporales del usuario", os.environ.get("TEMP") or os.path.join(local, "Temp"), 24, False),
+        ("temp_windows", "Temporales de Windows", os.path.join(win, "Temp"), 24, True),
+        ("crash_dumps", "Reportes de fallos (CrashDumps)", os.path.join(local, "CrashDumps"), 24, False),
+        ("d3d_cache", "Cache de graficos DirectX", os.path.join(local, "D3DSCache"), 48, False),
+        ("inet_cache", "Cache de Internet", os.path.join(local, r"Microsoft\Windows\INetCache"), 48, False),
+        ("update_cache", "Cache de Windows Update", os.path.join(win, r"SoftwareDistribution\Download"), 48, True),
+        ("delivery_opt", "Optimizacion de entrega", os.path.join(win, r"ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization\Cache"), 48, True),
+        ("wupdate_logs", "Registros de Windows Update", os.path.join(win, r"Logs\WindowsUpdate"), 48, True),
+        ("nvidia_dxcache", "Cache de shaders NVIDIA", os.path.join(prog, r"NVIDIA Corporation\NV_Cache"), 48, False),
+        ("amd_dxcache", "Cache de shaders AMD", os.path.join(local, r"AMD\DxCache"), 48, False),
+    ]
+
+
+def _tamano_limpiable(carpeta, horas=24):
+    """Bytes que se liberarian al borrar las entradas de nivel superior con mas de 'horas'."""
+    total = 0
+    try:
+        cp = Path(carpeta)
+        if not cp.is_dir():
+            return 0
+        limite = time.time() - float(horas) * 3600.0
+        for e in os.scandir(cp):
+            try:
+                if e.is_symlink():
+                    continue
+                st = e.stat(follow_symlinks=False)
+                if st.st_mtime > limite:
+                    continue
+                total += st.st_size if e.is_file(follow_symlinks=False) else _tamano_ruta(e.path)
+            except Exception:
+                pass
+    except Exception:
+        pass
+    return total
+
+
+def _papelera_info_windows():
+    """(bytes, elementos) que hay en la Papelera de reciclaje."""
+    try:
+        class SHQUERYRBINFO(ctypes.Structure):
+            _fields_ = [("cbSize", ctypes.c_ulong), ("i64Size", ctypes.c_longlong), ("i64NumItems", ctypes.c_longlong)]
+        info = SHQUERYRBINFO()
+        info.cbSize = ctypes.sizeof(SHQUERYRBINFO)
+        r = ctypes.windll.shell32.SHQueryRecycleBinW(None, ctypes.byref(info))
+        if r == 0:
+            return int(info.i64Size), int(info.i64NumItems)
+    except Exception:
+        pass
+    return 0, 0
+
+
+def _hiberfil_info():
+    if os.name != "nt":
+        return 0, False
+    try:
+        p = Path(os.environ.get("SystemDrive", "C:") + "\\") / "hiberfil.sys"
+        if p.exists():
+            return p.stat().st_size, True
+    except Exception:
+        pass
+    return 0, False
+
+
+def basura_sistema_estimado():
+    """Cuanto se puede liberar con limpieza segura (sin tocar archivos personales)."""
+    res = {"items": {}, "total_mb": 0.0, "papelera_mb": 0.0, "papelera_items": 0,
+           "hiberfil_mb": 0.0, "hiberfil_activo": False, "admin": _es_admin_win()}
+    vistos = set()
+    for clave, etiqueta, ruta, horas, admin in _carpetas_basura_sistema():
+        real = os.path.normcase(os.path.abspath(ruta))
+        if real in vistos:
+            continue
+        vistos.add(real)
+        b = _tamano_limpiable(ruta, horas)
+        res["items"][clave] = {"etiqueta": etiqueta, "mb": round(b / 1048576.0, 1), "ruta": ruta,
+                               "requiere_admin": bool(admin), "horas": horas}
+        res["total_mb"] += b / 1048576.0
+    if os.name == "nt":
+        b, n = _papelera_info_windows()
+        res["papelera_mb"] = round(b / 1048576.0, 1)
+        res["papelera_items"] = n
+        hb, act = _hiberfil_info()
+        res["hiberfil_mb"] = round(hb / 1048576.0, 1)
+        res["hiberfil_activo"] = act
+    res["total_mb"] = round(res["total_mb"], 1)
+    return res
+
+
+def limpiar_sistema_pc(incluir_papelera=False, elevar=False):
+    """Limpia basura segura del sistema: temporales viejos, caches que Windows regenera,
+    cache de Windows Update (si hay admin) y, si se pide, la Papelera. No toca documentos."""
+    res = {"liberado_mb": 0.0, "archivos": 0, "errores": 0, "papelera": False, "papelera_mb": 0.0,
+           "detalle": {}, "necesita_admin": [], "admin": _es_admin_win(), "hiberfil_mb": 0.0,
+           "hiberfil_activo": False, "mensaje": ""}
+    total_bytes = 0
+    vistos = set()
+    for clave, etiqueta, ruta, horas, admin in _carpetas_basura_sistema():
+        real = os.path.normcase(os.path.abspath(ruta))
+        if real in vistos:
+            continue
+        vistos.add(real)
+        try:
+            if not os.path.isdir(ruta):
+                continue
+        except Exception:
+            continue
+        libre, n, e = _limpiar_carpeta_vieja(ruta, max_edad_horas=horas)
+        item = {"etiqueta": etiqueta, "liberado_mb": round(libre / 1048576.0, 2), "archivos": n,
+                "errores": e, "requiere_admin": bool(admin), "bloqueado_por_permisos": bool(admin and libre == 0 and e > 0)}
+        res["detalle"][clave] = item
+        total_bytes += libre
+        res["archivos"] += n
+        res["errores"] += e
+        if item["bloqueado_por_permisos"] and not res["admin"]:
+            res["necesita_admin"].append(etiqueta)
+    if incluir_papelera and os.name == "nt":
+        b, _n = _papelera_info_windows()
+        if vaciar_papelera_windows():
+            res["papelera"] = True
+            res["papelera_mb"] = round(b / 1048576.0, 1)
+            total_bytes += b
+    hb, hact = _hiberfil_info()
+    res["hiberfil_mb"] = round(hb / 1048576.0, 1)
+    res["hiberfil_activo"] = hact
+    res["liberado_mb"] = round(total_bytes / 1048576.0, 2)
+    partes = [f"Libere {res['liberado_mb']} MB ({res['archivos']} archivos/carpetas)."]
+    if res["papelera"]:
+        partes.append(f"Papelera vaciada ({res['papelera_mb']} MB).")
+    if res["necesita_admin"]:
+        partes.append("Requiere administrador: " + ", ".join(res["necesita_admin"][:4]) + ".")
+    if res["errores"]:
+        partes.append(f"{res['errores']} archivos estaban en uso o protegidos.")
+    if hact:
+        partes.append(f"hiberfil.sys ocupa {round(hb / 1073741824.0, 2)} GB: se puede liberar desactivando la hibernacion (requiere admin).")
+    res["mensaje"] = " ".join(partes)
+    return res
+
+
+def desactivar_hibernacion_pc():
+    """Atajo a booster_pc.desactivar_hibernacion (powercfg /h off)."""
+    try:
+        import booster_pc as _bp
+        return _bp.desactivar_hibernacion()
+    except Exception as e:
+        return False, f"No se pudo desactivar la hibernacion: {e}"
+
+
+def _tamano_carpeta_limitado(ruta, limite_tiempo):
+    """Suma tamanos dentro de una carpeta sin seguir enlaces/reparse points. Devuelve (bytes, cortado)."""
+    total = 0
+    for raiz, dirs, archivos in os.walk(ruta, topdown=True, onerror=lambda e: None, followlinks=False):
+        sanos = []
+        for d in dirs:
+            try:
+                st = os.lstat(os.path.join(raiz, d))
+                if (getattr(st, "st_file_attributes", 0) & 0x400) or os.path.islink(os.path.join(raiz, d)):
+                    continue
+                sanos.append(d)
+            except Exception:
+                pass
+        dirs[:] = sanos
+        for f in archivos:
+            try:
+                total += os.lstat(os.path.join(raiz, f)).st_size
+            except Exception:
+                pass
+        if time.time() > limite_tiempo:
+            return total, True
+    return total, False
+
+
+def desglose_espacio(top=8, presupuesto=12):
+    """Mide que ocupa espacio en las carpetas grandes de Windows. presupuesto = segundos por carpeta."""
+    res = {}
+    if os.name != "nt":
+        return res
+    local = os.environ.get("LOCALAPPDATA", "")
+    appdata = os.environ.get("APPDATA", "")
+    win = os.environ.get("WINDIR", r"C:\Windows")
+    home = os.path.expanduser("~")
+    bases = [
+        ("Program Files", os.environ.get("ProgramFiles", r"C:\Program Files")),
+        ("Program Files (x86)", os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")),
+        ("ProgramData", os.environ.get("ProgramData", r"C:\ProgramData")),
+        ("AppData\\Local", local),
+        ("AppData\\Roaming", appdata),
+        ("Windows", win),
+        ("Documentos", os.path.join(home, "Documents")),
+        ("Videos", os.path.join(home, "Videos")),
+        ("Descargas", os.path.join(home, "Downloads")),
+        ("Escritorio", os.path.join(home, "Desktop")),
+    ]
+    bases.append(("C:\\ (extras)", os.environ.get("SystemDrive", "C:") + "\\"))
+    cubiertos = {"windows", "users", "program files", "program files (x86)", "programdata", "program data",
+                 "$recycle.bin", "config.msi", "system volume information", "recovery", "perflogs", "documents and settings", "msocache"}
+    for etiqueta, base in bases:
+        if not os.path.isdir(base):
+            continue
+        limite = time.time() + float(presupuesto)
+        items = []
+        parcial = False
+        try:
+            entradas = list(os.scandir(base))
+        except Exception:
+            continue
+        for e in entradas:
+            try:
+                if etiqueta.startswith("C:\\ (") and e.name.lower() in cubiertos:
+                    continue
+                st = e.stat(follow_symlinks=False)
+                attrs = getattr(st, "st_file_attributes", 0)
+                if e.is_symlink() or (attrs & 0x400):
+                    continue
+                if e.is_dir(follow_symlinks=False):
+                    tam, cortado = _tamano_carpeta_limitado(e.path, limite)
+                    parcial = parcial or cortado
+                else:
+                    tam = st.st_size
+                items.append({"nombre": e.name, "gb": round(tam / 1073741824.0, 2)})
+            except Exception:
+                continue
+            if time.time() > limite:
+                parcial = True
+                break
+        items.sort(key=lambda x: -x["gb"])
+        res[etiqueta] = {"ruta": base, "items": items[:top], "parcial": parcial}
+    return res
+
+
+def apps_grandes(min_mb=400, max_items=25):
+    """Apps instaladas que mas ocupan (segun el registro de Windows). No desinstala nada."""
+    salida = []
+    hoy = _ahora()
+    for a in listar_apps():
+        mb = float(a.get("tamano_mb") or 0)
+        if mb < min_mb:
+            continue
+        dias = None
+        try:
+            if a.get("fecha"):
+                dias = (hoy - datetime.strptime(a["fecha"][:10], "%Y-%m-%d")).days
+        except Exception:
+            dias = None
+        salida.append({"nombre": a["nombre"], "editor": a.get("editor") or "", "tamano_mb": mb,
+                       "fecha": a.get("fecha") or "", "dias_desde_instalacion": dias,
+                       "ubicacion": a.get("ubicacion") or ""})
+        if len(salida) >= max_items:
+            break
+    return salida
+
+
+# ==============================================================================
 # Desinstalar
 # ==============================================================================
 
@@ -1417,6 +1687,8 @@ def panel_pc(parent=None, progreso_fn=None):
     lbl_pcboost.pack(fill="x", padx=10, pady=(10, 2))
     lbl_pcboost2 = tk.Label(tab_boost, text="", bg=BG, fg="#80cbc4", font=("Segoe UI", 9), anchor="w", justify="left")
     lbl_pcboost2.pack(fill="x", padx=10, pady=1)
+    lbl_lag = tk.Label(tab_boost, text="", bg=BG, fg="#ffcc80", font=("Segoe UI", 9), anchor="w", justify="left", wraplength=980)
+    lbl_lag.pack(fill="x", padx=10, pady=1)
     bar_b1 = tk.Frame(tab_boost, bg=BG)
     bar_b1.pack(fill="x", padx=10, pady=4)
 
@@ -1430,6 +1702,11 @@ def panel_pc(parent=None, progreso_fn=None):
         plan = _bp.plan_energia_actual()
         aplicados = sum(1 for v in est["valores"].values() if v["ok"])
         total = len(est["valores"])
+        try:
+            rend = _bp.estado_rendimiento()
+            diag = "  ·  ".join((rend.get("diagnostico") or [])[:3]) or "Sin frenos medidos ahora mismo."
+        except Exception:
+            diag = ""
         def _do():
             pc_cache.clear()
             pc_cache.extend(juegos)
@@ -1439,6 +1716,7 @@ def panel_pc(parent=None, progreso_fn=None):
             admin = "ADMIN" if est.get("admin") else "sin admin (algunos ajustes piden admin)"
             lbl_pcboost.config(text=f"PC: RAM {sis.get('ram_pct')}% ({sis.get('ram_usada_gb')}/{sis.get('ram_total_gb')} GB)  |  CPU {sis.get('cpu_pct')}%  |  Disco {sis.get('disco_usado_pct')}%  |  Plan: {plan.get('nombre') or '?'}  |  {admin}")
             lbl_pcboost2.config(text=f"Ajustes de boost activos: {aplicados}/{total}  |  Juegos/apps detectados: {len(juegos)}  |  Respaldo: {'si' if est.get('respaldo') else 'no'}")
+            lbl_lag.config(text=("Por qué va lenta: " + diag) if diag else "")
             estado("Boost PC listo.")
         win.after(0, _do)
 
@@ -1446,7 +1724,7 @@ def panel_pc(parent=None, progreso_fn=None):
         if _bp is None:
             messagebox.showerror("MACRA", "Falta booster_pc.py", parent=win)
             return
-        if not messagebox.askyesno("Boost PC", "¿Aplicar el boost COMPLETO de PC?\n\n• Plan de energía de alto rendimiento\n• Modo Juego y Game DVR/captura en 2º plano apagados\n• Transparencias apagadas\n• Aceleración del mouse desactivada (más preciso para shooters)\n• Perfil multimedia para juegos (pide admin)\n• Recortar RAM de procesos no esenciales\n\nSe guarda un respaldo para restaurar todo después.", parent=win):
+        if not messagebox.askyesno("Boost PC", "¿Aplicar el boost COMPLETO de PC?\n\n• Plan de energía de alto rendimiento\n• Energía del procesador en corriente: mínimo 5 %, máximo 100 %, todos los núcleos activos y enfriamiento activo\n• Modo Juego y Game DVR/captura en 2º plano apagados\n• Transparencias apagadas\n• Aceleración del mouse desactivada (más preciso para shooters)\n• Perfil multimedia para juegos (pide admin)\n• Recortar RAM de procesos no esenciales\n\nSe guarda un respaldo para restaurar todo después.", parent=win):
             return
         def _t():
             estado("Aplicando boost completo de PC...")
@@ -2017,16 +2295,358 @@ def panel_pc(parent=None, progreso_fn=None):
     boton(bar4, "Limpiar temporales + papelera", "#2e7d32", limpiar).pack(side="left")
     boton(bar4, "Recalcular", "#0277bd", lambda: hilo(cargar_limp)).pack(side="left", padx=6)
 
+    # --- Basura del sistema (temporales, caches, Windows Update) y desglose de espacio ---
+    lbl_basura = tk.Label(tab_limp, text="Basura segura del sistema: calculando...", bg=BG, fg=FG, font=("Segoe UI", 9, "bold"), justify="left", anchor="w")
+    lbl_basura.pack(fill="x", padx=10, pady=(8, 1))
+    lbl_basura2 = tk.Label(tab_limp, text="", bg=BG, fg="#80cbc4", font=("Segoe UI", 8), justify="left", anchor="w")
+    lbl_basura2.pack(fill="x", padx=10, pady=1)
+    bar_b = tk.Frame(tab_limp, bg=BG)
+    bar_b.pack(fill="x", padx=10, pady=4)
+    lbl_esp = tk.Label(tab_limp, text="¿Qué ocupa tu disco? Pulsa «Analizar qué ocupa espacio» (solo lee, no borra nada; tarda 1-2 min).", bg=BG, fg=FG, font=("Segoe UI", 9), justify="left", anchor="w")
+    lbl_esp.pack(fill="x", padx=10, pady=(2, 2))
+    marco_esp = tk.Frame(tab_limp, bg=BG)
+    marco_esp.pack(fill="both", expand=True, padx=10, pady=(0, 8))
+    txt_esp = tk.Text(marco_esp, height=8, bg="#0b0d12", fg=FG, insertbackground=FG, relief="flat", font=("Consolas", 9), wrap="none")
+    sb_esp = ttk.Scrollbar(marco_esp, orient="vertical", command=txt_esp.yview)
+    txt_esp.configure(yscrollcommand=sb_esp.set)
+    txt_esp.pack(side="left", fill="both", expand=True)
+    sb_esp.pack(side="right", fill="y")
+    txt_esp.insert("end", "Aquí aparecerá el desglose: carpetas más pesadas de Program Files, ProgramData, AppData, Windows, Documentos, Videos, Descargas, Escritorio, y las apps instaladas más grandes.\n")
+    txt_esp.config(state="disabled")
+
+    def cargar_basura():
+        estado("Calculando basura segura del sistema...")
+        est = basura_sistema_estimado()
+        partes = [f"{v['etiqueta']}: {v['mb']} MB" for v in (est.get("items") or {}).values() if v.get("mb", 0) >= 0.5]
+        extra = []
+        if est.get("hiberfil_activo"):
+            extra.append(f"hiberfil.sys: {round(est.get('hiberfil_mb', 0) / 1024.0, 2)} GB (opcional)")
+        def _do():
+            lbl_basura.config(text=f"Basura segura del sistema: ~{est.get('total_mb', 0)} MB en temporales/caches  |  Papelera: {est.get('papelera_mb', 0)} MB")
+            lbl_basura2.config(text=("  |  ".join(partes + extra))[:900] if (partes or extra) else "No se encontró basura vieja que limpiar.")
+            try:
+                btn_hiber.config(state=("normal" if est.get("hiberfil_activo") else "disabled"),
+                                  text=(f"Desactivar hibernación (libera {round(est.get('hiberfil_mb', 0) / 1024.0, 2)} GB, pide admin)" if est.get("hiberfil_activo") else "Hibernación ya desactivada"))
+            except Exception:
+                pass
+        win.after(0, _do)
+
+    def limpiar_basura_sistema():
+        txt = ("¿Limpiar la basura segura del sistema?\n\n"
+               "• Temporales del usuario y de Windows con más de 1 día\n"
+               "• Reportes de fallos, caché de DirectX, caché de Internet y de shaders (se regeneran solos)\n"
+               "• Caché de Windows Update y Optimización de entrega con más de 2 días (si Windows lo permite)\n\n"
+               "No borra documentos, fotos, descargas ni la papelera. Tampoco desinstala apps.")
+        if not messagebox.askyesno("Limpiar basura del sistema", txt, parent=win):
+            return
+        def _t():
+            estado("Limpiando basura segura del sistema...")
+            r = limpiar_sistema_pc(incluir_papelera=False)
+            estado(r.get("mensaje", "Limpieza terminada."))
+            def _do():
+                lbl_basura2.config(text=r.get("mensaje", "")[:900])
+            win.after(0, _do)
+            cargar_basura()
+            hilo(cargar_limp)
+        hilo(_t)
+
+    def quitar_hibernacion():
+        if not messagebox.askyesno("Desactivar hibernación",
+                                   "¿Desactivar la hibernación de Windows?\n\nLibera el archivo hiberfil.sys (varios GB). Dejarás de tener 'Hibernar' y el Inicio rápido. Pide administrador.", parent=win):
+            return
+        def _t():
+            estado("Desactivando hibernación...")
+            ok, msg = desactivar_hibernacion_pc()
+            estado(msg)
+            win.after(0, lambda: (lbl_basura2.config(text=msg), messagebox.showinfo("Hibernación", msg, parent=win) if not ok else None))
+            cargar_basura()
+        hilo(_t)
+
+    def analizar_espacio():
+        estado("Analizando qué ocupa espacio... (puede tardar 1-2 min)")
+        lbl_esp.config(text="Analizando... esto puede tardar 1-2 minutos. No borra nada.")
+        def _t():
+            d = desglose_espacio(top=6, presupuesto=12)
+            apps = apps_grandes(400, 15)
+            lineas = ["QUÉ OCUPA ESPACIO EN TU PC (medido ahora; solo lectura)", ""]
+            for etq, v in d.items():
+                lineas.append(f"== {etq}  ({v['ruta']})" + ("   [incompleto: se acabó el tiempo]" if v.get("parcial") else ""))
+                if not v["items"]:
+                    lineas.append("   (sin datos)")
+                for it in v["items"]:
+                    lineas.append(f"   {it['gb']:8.2f} GB   {it['nombre']}")
+                lineas.append("")
+            lineas.append("APPS INSTALADAS QUE MÁS OCUPAN (según el registro de Windows; no desinstalo nada solo)")
+            for a in apps:
+                dias = a.get("dias_desde_instalacion")
+                cuando = f"instalada hace {dias} días" if dias is not None else "fecha desconocida"
+                lineas.append(f"   {a['tamano_mb']:7.0f} MB   {a['nombre'][:52]:52}  {(a['editor'] or '')[:22]:22}  {cuando}")
+            lineas += ["", "Para liberar: «Limpiar basura del sistema» (seguro). Las apps grandes se desinstalan desde la pestaña Apps instaladas, solo si tú confirmas."]
+            texto = "\n".join(lineas)
+            def _do():
+                txt_esp.config(state="normal")
+                txt_esp.delete("1.0", "end")
+                txt_esp.insert("end", texto)
+                txt_esp.config(state="disabled")
+                lbl_esp.config(text="Listo. Lo más pesado está arriba de cada lista. Nada se borró.")
+                estado("Análisis de espacio listo.")
+            win.after(0, _do)
+        hilo(_t)
+
+    boton(bar_b, "Limpiar basura del sistema (segura)", "#00695c", limpiar_basura_sistema).pack(side="left")
+    btn_hiber = boton(bar_b, "Desactivar hibernación", "#6a1b9a", quitar_hibernacion)
+    btn_hiber.pack(side="left", padx=6)
+    boton(bar_b, "Analizar qué ocupa espacio", "#0277bd", analizar_espacio).pack(side="left")
+    boton(bar_b, "Recalcular", "#455a64", lambda: hilo(cargar_basura)).pack(side="right")
+
+    # --------------------- Pestana 8: Panel Celular (Android / iPhone por Wi-Fi) ---------------------
+    tab_ip = tk.Frame(nb, bg=BG)
+    nb.add(tab_ip, text="  Panel Celular  ")
+    try:
+        import iphone_panel as _ip
+    except Exception:
+        _ip = None
+    lbl_ip = tk.Label(tab_ip, text="Panel para tu celular: ábrelo en Chrome (Android) o Safari (iPhone) y controla la PC desde ahí.", bg=BG, fg=FG, font=("Segoe UI", 10, "bold"), anchor="w", justify="left")
+    lbl_ip.pack(fill="x", padx=10, pady=(10, 2))
+
+    marco_ip = tk.Frame(tab_ip, bg=BG)
+    marco_ip.pack(fill="x", padx=10, pady=4)
+    col_izq = tk.Frame(marco_ip, bg=BG)
+    col_izq.pack(side="left", fill="both", expand=True)
+    col_der = tk.Frame(marco_ip, bg=BG)
+    col_der.pack(side="left", padx=(12, 0))
+
+    lbl_ip_estado = tk.Label(col_izq, text="Panel apagado.", bg=BG, fg=FG, font=("Segoe UI", 10), anchor="w", justify="left")
+    lbl_ip_estado.pack(fill="x", pady=(0, 4))
+    fila_url = tk.Frame(col_izq, bg=BG)
+    fila_url.pack(fill="x", pady=2)
+    var_url = tk.StringVar(value="")
+    ent_url = tk.Entry(fila_url, textvariable=var_url, bg="#0b0d12", fg=ACC, insertbackground=ACC, relief="flat", font=("Consolas", 10), readonlybackground="#0b0d12", state="readonly")
+    ent_url.pack(side="left", fill="x", expand=True, ipady=4)
+
+    def copiar_url():
+        u = var_url.get().strip()
+        if u:
+            win.clipboard_clear()
+            win.clipboard_append(u)
+            estado("Enlace copiado. Pégalo en Chrome del celular (misma Wi-Fi que esta PC).")
+
+    boton(fila_url, "Copiar enlace", "#0277bd", copiar_url).pack(side="left", padx=(6, 0))
+    lbl_ip_pasos = tk.Label(col_izq, justify="left", anchor="w", bg=BG, fg="#80cbc4", font=("Segoe UI", 9),
+                            text=("1) Conecta tu celular (Android o iPhone) a la misma Wi-Fi que esta PC.\n"
+                                  "2) Toca «Iniciar panel». Si Windows pregunta por el firewall, permite redes privadas.\n"
+                                  "3) En tu celular: abre Chrome y escribe el enlace de arriba (o escanea el QR).\n"
+                                  "4) Chrome: menú ⋮ → «Añadir a pantalla de inicio» → «Instalar» y queda como app.\n"
+                                  "5) MACRA PC debe quedar abierto: si lo cierras, el panel deja de responder."))
+    lbl_ip_pasos.pack(fill="x", pady=(6, 4))
+    lbl_ip_red = tk.Label(col_izq, justify="left", anchor="w", bg=BG, fg="#ffcc80", font=("Segoe UI", 8), wraplength=560,
+                          text="Revisando red Wi-Fi y Firewall de Windows...")
+    lbl_ip_red.pack(fill="x", pady=(0, 3))
+    lbl_ip_datos = tk.Label(col_izq, text="Click rápido: inactivo", bg=BG, fg=FG, font=("Segoe UI", 9), anchor="w", justify="left")
+    lbl_ip_datos.pack(fill="x", pady=2)
+    lbl_ip_nota = tk.Label(col_izq, justify="left", anchor="w", bg=BG, fg="#8ea2c4", font=("Segoe UI", 8), wraplength=560,
+                           text=("Real: ninguna web puede leer la temperatura interna del celular ni espejar la pantalla del celular en Windows sin apps de terceros. "
+                                 "La temperatura del panel es la de la PC (sensor ACPI; si instalas LibreHardwareMonitor, la lee también). "
+                                 "El iPhone conectado por USB con iTunes solo se lee (nombre, modelo, iOS, batería) y es opcional."))
+    lbl_ip_nota.pack(fill="x", pady=(4, 2))
+
+    lienzo_qr = tk.Canvas(col_der, width=252, height=252, bg="#ffffff", highlightthickness=0)
+    lienzo_qr.pack()
+    lbl_qr = tk.Label(col_der, text="El QR aparece al iniciar", bg=BG, fg="#8ea2c4", font=("Segoe UI", 8))
+    lbl_qr.pack(pady=(3, 0))
+
+    bar_ip = tk.Frame(tab_ip, bg=BG)
+    bar_ip.pack(fill="x", padx=10, pady=4)
+    ip_poll = {"thread": False, "qr_para": None}
+
+    def dibujar_qr(texto):
+        lienzo_qr.delete("all")
+        if _ip is None:
+            return
+        m = _ip.qr_matriz(texto) if texto else None
+        if not m:
+            lbl_qr.config(text="QR no disponible (falta la librería qrcode). Usa el enlace de arriba.")
+            return
+        n = len(m)
+        borde = 2
+        celda = max(1.0, 252.0 / (n + 2 * borde))
+        for y, fila in enumerate(m):
+            for x, on in enumerate(fila):
+                if on:
+                    x0 = (x + borde) * celda
+                    y0 = (y + borde) * celda
+                    lienzo_qr.create_rectangle(x0, y0, x0 + celda + 0.6, y0 + celda + 0.6, fill="#05070f", outline="")
+        lbl_qr.config(text="Escanea con la cámara del celular")
+
+    def refrescar_ip():
+        if _ip is None:
+            lbl_ip_estado.config(text="No encontré iphone_panel.py")
+            return
+        srv = _ip.estado_servidor()
+        if srv.get("activo"):
+            url = srv.get("url") or ""
+            var_url.set(url)
+            lbl_ip_estado.config(text=f"Panel ENCENDIDO en el puerto {srv.get('puerto')}  ·  {srv.get('ip')}  (el celular debe estar en la misma Wi-Fi)")
+            if ip_poll.get("qr_para") != url:
+                dibujar_qr(url)
+                ip_poll["qr_para"] = url
+            btn_ip_ini.config(state="disabled")
+            btn_ip_fin.config(state="normal")
+            if not ip_poll["thread"]:
+                ip_poll["thread"] = True
+                def _leer_estado():
+                    try:
+                        est = _ip.estado_panel()
+                    except Exception:
+                        est = {}
+                    def _ui():
+                        ip = (est or {}).get("iphone") or {}
+                        cl = (est or {}).get("click") or {}
+                        if ip.get("conectado"):
+                            partes = [ip.get("nombre") or "iPhone"]
+                            if ip.get("modelo"):
+                                partes.append(str(ip.get("modelo")))
+                            if ip.get("ios"):
+                                partes.append("iOS " + str(ip.get("ios")))
+                            if ip.get("bateria_pct") is not None:
+                                partes.append(f"batería {ip.get('bateria_pct')}%")
+                            txt_ip = "iPhone por USB: " + " · ".join(partes)
+                        else:
+                            txt_ip = "iPhone: no detectado por USB (opcional)"
+                        if cl.get("activo"):
+                            txt_cl = f"Click rápido ACTIVO: {cl.get('cps')} c/s, quedan {int(round(cl.get('restante') or 0))} s"
+                        else:
+                            txt_cl = "Click rápido: inactivo"
+                        lbl_ip_datos.config(text=f"{txt_cl}   |   {txt_ip}"[:280])
+                    try:
+                        win.after(0, _ui)
+                    except Exception:
+                        pass
+                    finally:
+                        ip_poll["thread"] = False
+                threading.Thread(target=_leer_estado, daemon=True, name="macra-panel-ui-estado").start()
+        else:
+            var_url.set("")
+            lbl_ip_estado.config(text="Panel apagado. Toca «Iniciar panel».")
+            if ip_poll.get("qr_para"):
+                dibujar_qr("")
+                ip_poll["qr_para"] = None
+            btn_ip_ini.config(state="normal")
+            btn_ip_fin.config(state="disabled")
+            lbl_ip_datos.config(text="Click rápido: inactivo")
+
+    def iniciar_ip():
+        if _ip is None:
+            messagebox.showerror("Panel Celular", "Falta iphone_panel.py", parent=win)
+            return
+        estado("Iniciando Panel Celular...")
+        r = _ip.iniciar()
+        if not r.get("ok"):
+            messagebox.showerror("Panel Celular", r.get("error") or "No se pudo iniciar.", parent=win)
+            estado("Panel Celular: no se pudo iniciar.")
+        else:
+            estado("Panel Celular encendido. Abre el enlace en Chrome del celular.")
+            try:
+                _ip._registrar("Panel abierto desde MACRA PC")
+            except Exception:
+                pass
+        refrescar_ip()
+
+    def detener_ip():
+        if _ip is None:
+            return
+        ok, msg = _ip.detener()
+        estado(msg)
+        refrescar_ip()
+
+    def _cargar_red_ip():
+        if _ip is None:
+            return
+        def _t():
+            try:
+                info = _ip.red_local_info()
+            except Exception:
+                info = {}
+            red = info.get("red") or "?"
+            cat = (info.get("categoria") or "").lower()
+            es_pub = cat == "public"
+            regla = info.get("regla_macra")
+            if es_pub and regla == 0:
+                txt = (f"Red Wi-Fi «{red}» está como Pública y el Firewall no tiene regla para MACRA PC. "
+                       "Si el celular no abre el enlace: toca «Abrir puerto en Firewall» (pide admin) o, al pulsar «Iniciar panel», "
+                       "acepta el aviso del Firewall marcando Redes públicas.")
+            elif es_pub:
+                txt = f"Red Wi-Fi «{red}» está como Pública; el Firewall ya tiene una regla. Si aun así no carga, revisa que el celular esté en la misma Wi-Fi."
+            elif cat:
+                txt = f"Red Wi-Fi «{red}» ({'Privada' if cat == 'private' else cat}). Si el celular no abre el enlace, usa «Abrir puerto en Firewall»."
+            else:
+                txt = "No pude leer la categoría de la red Wi-Fi. Si el celular no abre el enlace, usa «Abrir puerto en Firewall»."
+            try:
+                win.after(0, lambda: lbl_ip_red.config(text=txt))
+            except Exception:
+                pass
+        threading.Thread(target=_t, daemon=True, name="macra-panel-red").start()
+
+    def abrir_firewall_ip():
+        if _ip is None:
+            return
+        if not messagebox.askyesno("Firewall de Windows",
+                                   "¿Permitir que tu celular se conecte al panel?\n\nSe pedirá permiso de administrador (UAC) para abrir el puerto 8765 (TCP) en el Firewall de Windows, para redes privadas y públicas. El puerto solo escucha mientras el panel esté encendido.",
+                                   parent=win):
+            return
+        ok, msg = _ip.permitir_firewall()
+        estado(msg)
+        messagebox.showinfo("Firewall de Windows", msg, parent=win)
+        _cargar_red_ip()
+
+    btn_ip_ini = boton(bar_ip, "▶ Iniciar panel", "#2e7d32", iniciar_ip)
+    btn_ip_ini.pack(side="left")
+    btn_ip_fin = boton(bar_ip, "⏹ Detener panel", "#b71c1c", detener_ip)
+    btn_ip_fin.pack(side="left", padx=6)
+    boton(bar_ip, "Actualizar estado", "#0277bd", refrescar_ip).pack(side="left")
+    boton(bar_ip, "Abrir puerto en Firewall (pide admin)", "#6a1b9a", abrir_firewall_ip).pack(side="left", padx=6)
+
+    def _loop_ip():
+        try:
+            refrescar_ip()
+        except Exception:
+            pass
+        try:
+            win.after(3000, _loop_ip)
+        except Exception:
+            pass
+
+    win.after(1200, _loop_ip)
+
     # carga inicial diferida
     win.after(300, lambda: hilo(lambda: cargar_apps(False)))
     win.after(400, lambda: hilo(cargar_inicio))
     win.after(500, lambda: hilo(cargar_rend))
     win.after(600, lambda: hilo(cargar_limp))
+    win.after(650, lambda: hilo(cargar_basura))
     win.after(700, lambda: hilo(cargar_and))
     win.after(800, lambda: hilo(cargar_boost_pc))
     win.after(900, lambda: hilo(cargar_pant))
+    win.after(1000, refrescar_ip)
+    win.after(1200, _cargar_red_ip)
+
+    def _cerrar_macra():
+        try:
+            pantalla_pc.detener_todos()
+        except Exception:
+            pass
+        try:
+            if _ip is not None and _ip.estado_servidor().get("activo"):
+                _ip.detener()
+        except Exception:
+            pass
+        try:
+            win.destroy()
+        except Exception:
+            pass
+
     try:
-        win.protocol("WM_DELETE_WINDOW", lambda: (pantalla_pc.detener_todos(), win.destroy()))
+        win.protocol("WM_DELETE_WINDOW", _cerrar_macra)
     except Exception:
         pass
     try:
@@ -2124,6 +2744,61 @@ def _cli(argv):
             print(json.dumps(_bp.medir_ping(argv[2] if len(argv) > 2 else "8.8.8.8"), ensure_ascii=False))
         except Exception as e:
             print("Error:", e)
+        return 0
+    if cmd == "rendimiento":
+        try:
+            import booster_pc as _bp
+            print(json.dumps(_bp.estado_rendimiento(), ensure_ascii=False, indent=1))
+        except Exception as e:
+            print("Error:", e)
+        return 0
+    if cmd == "espacio":
+        sub = (argv[2] if len(argv) > 2 else "basura").lower()
+        if sub == "basura":
+            print(json.dumps(basura_sistema_estimado(), ensure_ascii=False, indent=1))
+        elif sub == "limpiar":
+            r = limpiar_sistema_pc(incluir_papelera=("--papelera" in argv))
+            print(json.dumps(r, ensure_ascii=False, indent=1))
+        elif sub == "apps":
+            for a in apps_grandes(400, 30):
+                print(f"{a['tamano_mb']:>9.0f} MB | {a['fecha'] or '----------':10} | {a['nombre'][:55]:55} | {(a['editor'] or '')[:28]}")
+        elif sub == "analizar":
+            d = desglose_espacio(top=8, presupuesto=12)
+            for etq, v in d.items():
+                print(f"[{etq}] {v['ruta']}{'  (PARCIAL)' if v.get('parcial') else ''}")
+                for it in v["items"]:
+                    print(f"   {it['gb']:8.2f} GB  {it['nombre']}")
+        else:
+            print("Uso: espacio [basura|limpiar [--papelera]|apps|analizar]")
+        return 0
+    if cmd in ("panel-iphone", "panel-celular"):
+        try:
+            import iphone_panel as _ip
+        except Exception as e:
+            print("Error:", e)
+            return 1
+        sub = (argv[2] if len(argv) > 2 else "estado").lower()
+        if sub in ("iniciar", "servir"):
+            r = _ip.iniciar()
+            if not r.get("ok"):
+                print(r.get("error"))
+                return 1
+            print("Panel del celular activo. Abre en Chrome (Android) o Safari (iPhone), misma Wi-Fi:")
+            print(r["url"])
+            print("Ctrl+C para detener (o cierra esta ventana).")
+            try:
+                while True:
+                    time.sleep(1)
+            except KeyboardInterrupt:
+                _ip.detener()
+            return 0
+        if sub == "detener":
+            ok, msg = _ip.detener()
+            print(msg)
+            return 0 if ok else 1
+        if sub == "probar":
+            return _ip._cli(["iphone_panel.py", "probar"])
+        print(json.dumps({"servidor": _ip.estado_servidor(), "estado": _ip.estado_panel()}, ensure_ascii=False, indent=1))
         return 0
     if cmd == "pantalla":
         try:

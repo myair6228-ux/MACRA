@@ -154,6 +154,147 @@ def _activar_plan_alto():
     return False
 
 
+# Ajustes de energia en corriente alterna para que el CPU no se quede dormido (plan activo).
+# (nombre, subgrupo, valor, dato) -> powercfg /setacvalueindex SCHEME_CURRENT <sub> <valor> <dato>
+AJUSTES_ENERGIA = [
+    ("Procesador: minimo 5% en corriente", "SUB_PROCESSOR", "PROCTHROTTLEMIN", 5),
+    ("Procesador: maximo 100% en corriente", "SUB_PROCESSOR", "PROCTHROTTLEMAX", 100),
+    ("Procesador: todos los nucleos activos en corriente", "SUB_PROCESSOR", "CPMINCORES", 100),
+    ("Refrigeracion activa en corriente", "SUB_PROCESSOR", "SYSCOOLPOL", 0),
+]
+
+
+def aplicar_ajustes_energia():
+    """Aplica AJUSTES_ENERGIA al plan activo. En Windows suele requerir administrador."""
+    res = {"aplicados": [], "fallidos": [], "mensaje": ""}
+    if os.name != "nt":
+        res["mensaje"] = "Solo Windows."
+        return res
+    for nombre, sub, valor, dato in AJUSTES_ENERGIA:
+        rc, out = _run(["powercfg", "/setacvalueindex", "SCHEME_CURRENT", sub, valor, str(dato)], timeout=15)
+        if rc == 0:
+            res["aplicados"].append(nombre)
+        else:
+            res["fallidos"].append(nombre)
+    if res["aplicados"]:
+        _run(["powercfg", "/setactive", "SCHEME_CURRENT"], timeout=15)
+    res["mensaje"] = f"{len(res['aplicados'])} ajustes de energia aplicados" + (
+        f"; {len(res['fallidos'])} requieren administrador" if res["fallidos"] else "")
+    return res
+
+
+def _contar_inicio():
+    """Cuenta programas que arrancan solos con Windows (registro Run + carpetas Inicio)."""
+    if os.name != "nt" or winreg is None:
+        return 0, []
+    detalle = []
+    for etiqueta, hive in (("HKCU", winreg.HKEY_CURRENT_USER), ("HKLM", winreg.HKEY_LOCAL_MACHINE)):
+        for ruta in (r"SOFTWARE\Microsoft\Windows\CurrentVersion\Run",):
+            try:
+                with winreg.OpenKey(hive, ruta, 0, winreg.KEY_READ) as k:
+                    i = 0
+                    while True:
+                        try:
+                            nombre, valor, _t = winreg.EnumValue(k, i)
+                            i += 1
+                            detalle.append(f"{etiqueta}: {nombre} -> {str(valor)[:70]}")
+                        except OSError:
+                            break
+            except Exception:
+                pass
+    for etiqueta, carpeta in (("Inicio usuario", os.path.join(os.environ.get("APPDATA", ""), r"Microsoft\Windows\Start Menu\Programs\Startup")),
+                              ("Inicio comun", os.path.join(os.environ.get("ProgramData", ""), r"Microsoft\Windows\Start Menu\Programs\Startup"))):
+        try:
+            for f in os.listdir(carpeta):
+                if f.lower() != "desktop.ini":
+                    detalle.append(f"{etiqueta}: {f}")
+        except Exception:
+            pass
+    return len(detalle), detalle
+
+
+def estado_rendimiento():
+    """Mide por que va lenta la PC (datos reales) y arma un diagnostico corto."""
+    r = {"plan": None, "admin": es_admin(), "game_mode": None, "transparencia": None,
+         "game_dvr": None, "inicio_activo": None, "inicio_detalle": [],
+         "cpu_pct": None, "ram_pct": None, "ram_libre_gb": None, "ram_total_gb": None, "swap_pct": None,
+         "disco_pct": None, "disco_libre_gb": None, "disco_total_gb": None, "uptime_h": None,
+         "top_ram": [], "diagnostico": []}
+    r["plan"] = plan_energia_actual().get("nombre")
+    v, _ = _leer_reg("HKCU", r"Software\Microsoft\GameBar", "AutoGameModeEnabled")
+    r["game_mode"] = bool(v) if v is not None else None
+    v, _ = _leer_reg("HKCU", r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency")
+    r["transparencia"] = (v == 1) if v is not None else None
+    v, _ = _leer_reg("HKCU", r"System\GameConfigStore", "GameDVR_Enabled")
+    r["game_dvr"] = bool(v) if v is not None else None
+    try:
+        r["inicio_activo"], r["inicio_detalle"] = _contar_inicio()
+    except Exception:
+        pass
+    try:
+        import psutil
+        r["cpu_pct"] = round(psutil.cpu_percent(interval=0.5), 1)
+        vm = psutil.virtual_memory()
+        r["ram_pct"] = round(vm.percent, 1)
+        r["ram_libre_gb"] = round(vm.available / 1073741824.0, 1)
+        r["ram_total_gb"] = round(vm.total / 1073741824.0, 1)
+        try:
+            r["swap_pct"] = round(psutil.swap_memory().percent, 1)
+        except Exception:
+            pass
+        du = psutil.disk_usage("C:\\" if os.name == "nt" else "/")
+        r["disco_pct"] = round(du.percent, 1)
+        r["disco_libre_gb"] = round(du.free / 1073741824.0, 1)
+        r["disco_total_gb"] = round(du.total / 1073741824.0, 1)
+        r["uptime_h"] = round((time.time() - psutil.boot_time()) / 3600.0, 1)
+        por_nombre = {}
+        for p in psutil.process_iter(["name", "memory_info"]):
+            try:
+                nombre = p.info.get("name") or "?"
+                mi = p.info.get("memory_info")
+                if mi:
+                    por_nombre[nombre] = por_nombre.get(nombre, 0) + mi.rss
+            except Exception:
+                continue
+        r["top_ram"] = [{"nombre": n, "ram_mb": round(v / 1048576.0, 0)}
+                        for n, v in sorted(por_nombre.items(), key=lambda x: -x[1])[:6]]
+    except Exception:
+        pass
+    d = []
+    if r["disco_pct"] is not None and r["disco_pct"] >= 85:
+        d.append(f"Disco C: al {r['disco_pct']}% (solo {r['disco_libre_gb']} GB libres de {r['disco_total_gb']} GB). "
+                 "Con menos de ~15% libre Windows se frena: es la causa mas probable del lag. Libera espacio (pestana Limpiar).")
+    if r["ram_pct"] is not None and r["ram_pct"] >= 75:
+        d.append(f"RAM al {r['ram_pct']}% ({r['ram_libre_gb']} GB libres). Cierra apps que no estes usando.")
+    elif r["ram_pct"] is not None and r["ram_pct"] >= 60:
+        d.append(f"RAM al {r['ram_pct']}% ({r['ram_libre_gb']} GB libres de {r['ram_total_gb']} GB): normal si tienes muchas apps abiertas.")
+    if r["swap_pct"] is not None and r["swap_pct"] >= 30:
+        d.append(f"Memoria virtual (swap) al {r['swap_pct']}%: Windows esta pasando memoria al disco; eso causa tirones.")
+    if r["plan"] and "alto" not in (r["plan"] or "").lower():
+        d.append(f"Plan de energia actual: {r['plan']}. Usa 'Alto rendimiento' en Boost PC.")
+    if r["game_mode"] is False:
+        d.append("Modo Juego apagado: activalo con Boost PC.")
+    if r["top_ram"]:
+        t = r["top_ram"][0]
+        d.append(f"Lo que mas RAM usa ahora: {t['nombre']} ({int(t['ram_mb'])} MB).")
+    if r["inicio_activo"]:
+        d.append(f"Programas que arrancan solos con Windows: {r['inicio_activo']} (pestana Inicio).")
+    if not r["admin"]:
+        d.append("MACRA no corre como administrador: los ajustes que piden admin no se aplican.")
+    r["diagnostico"] = d
+    return r
+
+
+def desactivar_hibernacion():
+    """Apaga la hibernacion de Windows y borra hiberfil.sys (libera varios GB). Requiere administrador."""
+    if os.name != "nt":
+        return False, "Solo Windows."
+    rc, out = _run(["powercfg", "/h", "off"], timeout=20)
+    if rc == 0:
+        return True, "Hibernacion desactivada: se libero el espacio de hiberfil.sys."
+    return False, "No se pudo desactivar la hibernacion (requiere administrador)."
+
+
 # ==============================================================================
 # Respaldo / boost / restaurar
 # ==============================================================================
@@ -230,6 +371,11 @@ def boost_pc_completo():
         res["mensaje"] = "Solo disponible en Windows."
         return res
     try:
+        import psutil
+        res["ram_libre_antes_gb"] = round(psutil.virtual_memory().available / 1073741824.0, 2)
+    except Exception:
+        res["ram_libre_antes_gb"] = None
+    try:
         CARPETA_RESPALDOS.mkdir(parents=True, exist_ok=True)
         if _leer_snapshot() is None:
             _guardar_snapshot()
@@ -246,6 +392,17 @@ def boost_pc_completo():
     else:
         res["fallidos"].append("Plan de energia (prueba como administrador)")
 
+    # 1b) Ajustes de energia del procesador en la corriente alterna
+    try:
+        pe = aplicar_ajustes_energia()
+        for n in pe.get("aplicados", []):
+            res["aplicados"].append("Energia: " + n)
+        if pe.get("fallidos"):
+            res["fallidos"].append("Ajustes de energia del procesador (requiere administrador)")
+        res["energia"] = pe
+    except Exception:
+        pass
+
     # 2) Ajustes de registro
     for grupo, hive, ruta, nombre, nuevo, tipo in AJUSTES:
         v, t = _leer_reg(hive, ruta, nombre)
@@ -259,12 +416,19 @@ def boost_pc_completo():
 
     # 3) Recortar RAM
     res["recortados"] = recortar_ram()
+    try:
+        import psutil
+        res["ram_libre_despues_gb"] = round(psutil.virtual_memory().available / 1073741824.0, 2)
+    except Exception:
+        res["ram_libre_despues_gb"] = None
 
     res["ok"] = True
     partes = [f"Aplique {len(res['aplicados'])} ajustes ({len(res['ya_estaba'])} ya estaban)."]
     if res["plan"]:
         partes.append(f"Plan de energia: {res['plan']}.")
     partes.append(f"RAM recortada en {res['recortados']} procesos.")
+    if res.get("ram_libre_antes_gb") is not None and res.get("ram_libre_despues_gb") is not None:
+        partes.append(f"RAM libre: {res['ram_libre_antes_gb']} GB -> {res['ram_libre_despues_gb']} GB.")
     if res["fallidos"]:
         partes.append(f"Sin permiso ({len(res['fallidos'])}): {', '.join(res['fallidos'][:3])}{'...' if len(res['fallidos'])>3 else ''} Ejecuta como administrador para aplicarlos.")
     res["mensaje"] = " ".join(partes)
@@ -517,10 +681,17 @@ def medir_ping(host="8.8.8.8", intentos=4):
 # ==============================================================================
 
 def abrir_juego(exe):
-    """Abre un juego o app de escritorio (ShellExecute)."""
+    """Abre un juego o app de escritorio con prioridad alta (menos tirones si la PC esta cargada)."""
     try:
         if os.name == "nt":
-            os.startfile(exe)
+            import subprocess
+            exe = str(exe)
+            try:
+                subprocess.Popen([exe], cwd=str(Path(exe).parent), creationflags=0x00000080)  # HIGH_PRIORITY_CLASS
+                return True
+            except Exception:
+                os.startfile(exe)
+                return True
         else:
             import subprocess as _sp
             _sp.Popen([exe], stdout=_sp.DEVNULL, stderr=_sp.DEVNULL)
@@ -568,5 +739,12 @@ if __name__ == "__main__":
             print(f"[{j['origen']}] {j['nombre']}: {j['exe']}")
     elif cmd == "ping":
         print(json.dumps(medir_ping(sys.argv[2] if len(sys.argv) > 2 else "8.8.8.8"), ensure_ascii=False))
+    elif cmd == "rendimiento":
+        print(json.dumps(estado_rendimiento(), ensure_ascii=False, indent=1))
+    elif cmd == "energia":
+        print(json.dumps(aplicar_ajustes_energia(), ensure_ascii=False, indent=1))
+    elif cmd == "hibernacion-off":
+        ok, msg = desactivar_hibernacion()
+        print(msg)
     else:
-        print("Uso: booster_pc.py [estado|boost|restaurar|juegos|ping]")
+        print("Uso: booster_pc.py [estado|boost|restaurar|juegos|ping|rendimiento|energia|hibernacion-off]")
