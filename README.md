@@ -21,12 +21,13 @@ MACRA es una app (Android) + programa de escritorio (Windows) para **limpiar app
   - **Cerrar** apps usadas en las últimas horas que ya no tienes abiertas.
   - **Restaurar animaciones** a 1.0 cuando quieras.
   - Resultado del boost: RAM liberada, apps revisadas, estado de animaciones. El mismo boost (con tiempo medido y caché limpiada) lo comparten el botón de la app, el **Panel flotante** y el **Vigilante**.
-- **🎯 Pro (nuevo en v1.5.0): sensibilidad y botón de disparo para juegos.**
+- **🎯 Pro (v1.5.0, ampliado en v1.6.0): sensibilidad y botón de disparo para juegos.**
   - **Entrenamiento táctil (3 rondas):** mide tu reacción y precisión tocando 6 blancos, el seguimiento de un blanco móvil (y la frecuencia de muestra táctil del cel) y el disparo con 2 dedos. Al completarlo se guarda una sesión; con **1–2 sesiones** el perfil se afina para tu pantalla, refresco y muestra táctil.
+  - **Entrenamiento ENCIMA del juego (nuevo en v1.6.0):** desde el panel lateral ⚡ → **“🎯 Entrenar ENCIMA del juego”**, MACRA dibuja las 3 rondas en una ventana transparente sobre Free Fire u otro juego. Mientras dura la ronda los toques los recibe MACRA (el juego de abajo no se mueve); al terminar o tocar **SALIR** vuelves al juego y la sesión se guarda en el mismo perfil. Pensado para la sala de entrenamiento o antes de entrar a partida, no en partida activa.
   - **Sensibilidad recomendada por juego:** Free Fire / Max (“Lobo”), PUBG/BGMI (“BR”), COD Mobile y “Otro juego”, con valores de partida (0–100) ya ajustados según tu precisión, seguimiento y multitouch. Son ajustes para copiar en el juego; MACRA no cambia los ajustes del juego.
   - **Botón de disparo:** tamaño, opacidad, lado (diestro/zurdo) y modo de 2/3/4 dedos, con vista previa y práctica de disparo usando ese botón.
-  - **Panel flotante estilo Game Assistant (OPPO Reno):** burbuja **⚡** arrastrable sobre el juego que abre un panel con RAM, batería/temperatura, **BOOST**, acceso a Pro y **punto de mira opcional (HUD no tocable)**. Pide el permiso “Aparecer sobre otras apps”; opcionalmente se enciende solo al usar “Boost + Jugar”.
-  - **Real y límites:** no es aimbot ni hack: Android no permite que otra app lea tus toques dentro de un juego ni que meta disparos; el entrenamiento mide tu toque en MACRA y de ahí salen las recomendaciones. No usa accesibilidad, root ni mods.
+  - **Panel lateral estilo Game Assistant (OPPO Reno 6):** pestaña **⚡** vertical pegada al borde de la pantalla (derecha por defecto; se arrastra por el borde y se pasa al lado izquierdo si quieres). Al tocarla entra un panel lateral con RAM, batería/temperatura, **BOOST**, acceso a Pro, **entrenar encima del juego** y **punto de mira opcional (HUD no tocable)**. Pide el permiso “Aparecer sobre otras apps”; opcionalmente se enciende solo al usar “Boost + Jugar”.
+  - **Real y límites:** no es aimbot ni hack: Android no permite que otra app lea tus toques dentro de un juego ni que meta disparos. El entrenamiento sobre el juego usa una ventana propia de MACRA encima (durante la ronda el juego no recibe toques) y solo mide lo que tocas en esa ventana. No usa accesibilidad, root ni mods.
 - **🎮 Guía:** qué sí funciona para FPS, ping y calor; advertencias sobre mods/GFX/boosters de TikTok.
 
 ### 🖥️ MACRA PC (Windows, `.exe`)

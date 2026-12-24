@@ -602,7 +602,7 @@
         }else{
           const r = JSON.parse(nat.iniciarPanel());
           if(r.necesitaPermiso){ toast("Concede «Aparecer sobre otras apps» y vuelve: el panel se abrirá solo."); return; }
-          toast(r.ok ? "⚡ Panel flotante activado. Busca el ⚡ sobre tus juegos." : ("No se pudo abrir el panel: " + (r.error||"revisa el permiso")));
+          toast(r.ok ? "⚡ Panel lateral activado. Busca la pestaña ⚡ pegada al borde de tu pantalla." : ("No se pudo abrir el panel: " + (r.error||"revisa el permiso")));
           cargarPro(true);
         }
       }catch(e){ toast("Error con el panel: " + e); }
@@ -970,7 +970,7 @@
 
     const entrenamiento = !T ? `<div class="card">
       <h3>🎮 Entrenamiento: detecta cómo juegas con tus dedos</h3>
-      <div class="fine">MACRA no puede leer tus toques dentro de Free Fire ni de otro juego (Android lo prohíbe), así que los mide en su propio entrenamiento: reacción, precisión, seguimiento del blanco, frecuencia táctil y disparo con 2 dedos. Hazlo <b>1 o 2 veces</b> y tu perfil se afina solo para este celular.</div>
+      <div class="fine">MACRA no puede leer tus toques dentro de Free Fire ni de otro juego (Android lo prohíbe), así que los mide en su propio entrenamiento: reacción, precisión, seguimiento del blanco, frecuencia táctil y disparo con 2 dedos. Puedes hacerlo aquí o <b>encima del juego</b> con el panel lateral ⚡. Hazlo <b>1 o 2 veces</b> y tu perfil se afina solo para este celular.</div>
       <button class="btn primary big" onclick="MacraAcciones.iniciarTest('full')">▶ Entrenamiento completo (3 rondas · ~30 s)</button>
       <div class="row">
         <button class="btn ghost" onclick="MacraAcciones.iniciarTest('aim')">🎯 Reacción</button>
@@ -980,6 +980,7 @@
         <button class="btn ghost" onclick="MacraAcciones.iniciarTest('fire')">🔫 Disparo y multitouch</button>
         <button class="btn ghost" onclick="MacraAcciones.setTab('booster')">🚀 Ir al Booster</button>
       </div>
+      <div class="tip" style="margin-top:8px"><b>🎮 Entrenamiento ENCIMA de tu juego:</b> activa el panel lateral ⚡ (abajo), abre Free Fire u otro juego y toca la pestaña ⚡ → <b>“🎯 Entrenar ENCIMA del juego”</b>. MACRA dibuja las 3 rondas sobre el juego; mientras dura la ronda los toques los recibe MACRA (el juego de abajo no se mueve) y al terminar, o al tocar SALIR, vuelves al juego. Úsalo en la sala de entrenamiento o antes de entrar a partida, no en partida activa.</div>
       <div class="fine" style="margin-top:8px">Solo el entrenamiento completo guarda tu perfil. Las prácticas individuales no se guardan.</div>
     </div>` : "";
 
@@ -1027,7 +1028,7 @@
           <div class="vig-dot"></div>
           <div class="info">
             <div class="name">${panelOn ? "⚡ Panel flotante activo" : "🌙 Panel flotante apagado"}</div>
-            <div class="meta">${panelOn ? "Arrastra el ⚡ sobre tu juego y tócalo para abrir el panel" : "Burbuja ⚡ con RAM, batería, BOOST y acceso a Pro"}</div>
+            <div class="meta">${panelOn ? "Pestaña ⚡ pegada al borde (como el Game Assistant de OPPO Reno): arrástrala por el borde, pásala al otro lado si quieres y tócala para abrir el panel lateral" : "Pestaña lateral ⚡ con RAM, batería, BOOST y acceso a Pro"}</div>
           </div>
           <button class="vig-btn ${panelOn ? "off" : ""}" onclick="MacraAcciones.panelToggle()">${panelOn ? "Apagar" : "Activar"}</button>
         </div>

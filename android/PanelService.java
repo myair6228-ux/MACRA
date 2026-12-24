@@ -9,10 +9,12 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
+import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -26,6 +28,7 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -33,13 +36,15 @@ import android.widget.Toast;
 import org.json.JSONObject;
 
 /**
- * MACRA Panel de juego flotante (estilo Game Assistant de OPPO Reno / Game Space).
+ * MACRA Panel de juego flotante (estilo Game Assistant de OPPO Reno 6 / Game Space).
  *
- * - Burbuja flotante "⚡" que se puede arrastrar sobre cualquier juego (requiere permiso de
- *   "Aparecer sobre otras apps" / SYSTEM_ALERT_WINDOW, que el usuario concede a mano).
- * - Al tocarla abre un panel compacto con: RAM/bateria/temperatura en vivo, BOOST inmediato
- *   (misma logica que el booster de la app), acceso al entrenamiento Pro (sensibilidad y
- *   boton de disparo), punto de mira opcional (HUD no tocable) y cerrar el panel.
+ * - Pestana "⚡" pegada al borde de la pantalla (derecha por defecto, se puede pasar al lado
+ *   izquierdo arrastrandola). Se desliza solo en vertical por el borde; requiere permiso de
+ *   "Aparecer sobre otras apps" / SYSTEM_ALERT_WINDOW, que el usuario concede a mano.
+ * - Al tocarla se abre un panel lateral que entra desde ese mismo borde, con: RAM/bateria/
+ *   temperatura en vivo, BOOST inmediato (misma logica que el booster de la app), acceso al
+ *   entrenamiento Pro (sensibilidad y boton de disparo), punto de mira opcional (HUD no
+ *   tocable) y cerrar el panel.
  * - Es un panel legitimo de rendimiento: NO lee toques dentro de juegos, NO inyecta gestos,
  *   NO modifica ajustes del juego ni usa accesibilidad/root.
  */
@@ -52,16 +57,20 @@ public class PanelService extends Service {
     private static final String PREFS = "macra_panel_flotante";
     private static final String CLAVE_ACTIVO = "activo";
     private static final String CLAVE_HUD = "hud";
+    private static final String CLAVE_LADO = "lado_derecha";
+    private static final String CLAVE_Y = "pestana_y";
 
     private WindowManager wm;
     private Handler h;
-    private View burbuja;
+    private View pestana;
+    private EntrenoOverlay entreno;
     private LinearLayout panel;
     private View hud;
-    private WindowManager.LayoutParams lpBurbuja;
+    private WindowManager.LayoutParams lpPestana;
     private WindowManager.LayoutParams lpPanel;
     private boolean panelAbierto = false;
     private boolean hudActivo = false;
+    private boolean ladoDerecha = true;
     private volatile boolean vivo = false;
     private TextView txtStats;
     private TextView txtRes;
@@ -102,6 +111,49 @@ public class PanelService extends Service {
 
     private int dp(float v) {
         return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    /** Tamano real de la pantalla ahora mismo (cambia al girar; no depende de las metricas viejas del servicio). */
+    private int[] pantalla() {
+        int[] r = new int[2];
+        try {
+            if (wm != null) {
+                if (Build.VERSION.SDK_INT >= 30) {
+                    Rect b = wm.getCurrentWindowMetrics().getBounds();
+                    if (b.width() > 0 && b.height() > 0) {
+                        r[0] = b.width();
+                        r[1] = b.height();
+                        return r;
+                    }
+                } else if (wm.getDefaultDisplay() != null) {
+                    DisplayMetrics m = new DisplayMetrics();
+                    wm.getDefaultDisplay().getRealMetrics(m);
+                    if (m.widthPixels > 0 && m.heightPixels > 0) {
+                        r[0] = m.widthPixels;
+                        r[1] = m.heightPixels;
+                        return r;
+                    }
+                }
+            }
+        } catch (Throwable ignored) { }
+        DisplayMetrics m = getResources().getDisplayMetrics();
+        r[0] = m.widthPixels;
+        r[1] = m.heightPixels;
+        return r;
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration nueva) {
+        super.onConfigurationChanged(nueva);
+        if (pestana == null || lpPestana == null || wm == null) return;
+        try {
+            int[] s = pantalla();
+            int w = lpPestana.width, hh = lpPestana.height;
+            lpPestana.x = ladoDerecha ? Math.max(0, s[0] - w) : 0;
+            lpPestana.y = Math.max(dp(44), Math.min(Math.max(dp(44), s[1] - hh - dp(28)), lpPestana.y));
+            wm.updateViewLayout(pestana, lpPestana);
+            if (panelAbierto) quitarPanel();
+        } catch (Throwable ignored) { }
     }
 
     @Override
@@ -147,9 +199,9 @@ public class PanelService extends Service {
 
         marcarActivo(this, true);
         vivo = true;
-        if (burbuja == null) {
+        if (pestana == null) {
             try {
-                crearBurbuja();
+                crearPestana();
             } catch (Throwable t) {
                 Toast.makeText(this, "No se pudo mostrar el panel flotante: " + t.getMessage(), Toast.LENGTH_LONG).show();
                 pararTodo();
@@ -167,13 +219,17 @@ public class PanelService extends Service {
         vivo = false;
         quitarPanel();
         quitarHud();
+        if (entreno != null) {
+            try { entreno.cerrarSilencioso(); } catch (Throwable ignored) { }
+            entreno = null;
+        }
         if (h != null && tick != null) {
             try { h.removeCallbacks(tick); } catch (Throwable ignored) { }
         }
         try {
-            if (burbuja != null && wm != null) wm.removeView(burbuja);
+            if (pestana != null && wm != null) wm.removeView(pestana);
         } catch (Throwable ignored) { }
-        burbuja = null;
+        pestana = null;
         marcarActivo(this, false);
         try { stopForeground(true); } catch (Throwable ignored) { }
         stopSelf();
@@ -184,10 +240,14 @@ public class PanelService extends Service {
         vivo = false;
         quitarPanel();
         quitarHud();
+        if (entreno != null) {
+            try { entreno.cerrarSilencioso(); } catch (Throwable ignored) { }
+            entreno = null;
+        }
         try {
-            if (burbuja != null && wm != null) wm.removeView(burbuja);
+            if (pestana != null && wm != null) wm.removeView(pestana);
         } catch (Throwable ignored) { }
-        burbuja = null;
+        pestana = null;
         marcarActivo(this, false);
         if (h != null && tick != null) {
             try { h.removeCallbacks(tick); } catch (Throwable ignored) { }
@@ -195,35 +255,78 @@ public class PanelService extends Service {
         super.onDestroy();
     }
 
-    // ------------------------------------------------------------------ burbuja
+    // ------------------------------------------------------------------ pestana lateral
 
-    private void crearBurbuja() {
-        DisplayMetrics dm = getResources().getDisplayMetrics();
-        int tam = dp(54);
-        TextView b = new TextView(this);
-        b.setText("⚡");
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
-        b.setTextColor(Color.WHITE);
-        b.setGravity(Gravity.CENTER);
-        b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setElevation(dp(8));
-        GradientDrawable fondo = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+    private void guardarPosicion() {
+        try {
+            int y = lpPestana != null ? lpPestana.y : -1;
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putBoolean(CLAVE_LADO, ladoDerecha)
+                    .putInt(CLAVE_Y, y)
+                    .apply();
+        } catch (Throwable ignored) { }
+    }
+
+    /**
+     * Pestana estilo Game Assistant de OPPO: una lengueta vertical pegada al borde de la
+     * pantalla. Se arrastra solo por el borde (vertical) y, si la pasas al otro lado, se
+     * pega al borde contrario. Tocarla abre/cierra el panel lateral.
+     */
+    private void crearPestana() {
+        final int[] pant = pantalla();
+        final int w = dp(32);
+        final int hh = dp(102);
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        ladoDerecha = prefs.getBoolean(CLAVE_LADO, true);
+        int yGuardado = prefs.getInt(CLAVE_Y, -1);
+        int minY = dp(44);
+        int maxY = Math.max(minY, pant[1] - hh - dp(28));
+        int yIni = yGuardado >= 0 ? yGuardado : (int) (pant[1] * 0.36f);
+        yIni = Math.max(minY, Math.min(maxY, yIni));
+
+        LinearLayout caja = new LinearLayout(this);
+        caja.setOrientation(LinearLayout.VERTICAL);
+        caja.setGravity(Gravity.CENTER);
+        caja.setPadding(0, dp(8), 0, dp(8));
+        caja.setElevation(dp(8));
+        GradientDrawable fondo = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{0xFF2FD8FF, 0xFF2F6BFF, 0xFF6D5BFF});
-        fondo.setShape(GradientDrawable.OVAL);
-        fondo.setStroke(dp(2), 0xCCFFFFFF);
-        b.setBackground(fondo);
+        fondo.setCornerRadius(dp(16));
+        fondo.setStroke(dp(1), 0xCCFFFFFF);
+        caja.setBackground(fondo);
 
-        lpBurbuja = new WindowManager.LayoutParams(
-                tam, tam,
+        TextView rayo = new TextView(this);
+        rayo.setText("⚡");
+        rayo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        rayo.setTextColor(Color.WHITE);
+        rayo.setGravity(Gravity.CENTER);
+        rayo.setTypeface(Typeface.DEFAULT_BOLD);
+        rayo.setIncludeFontPadding(false);
+        caja.addView(rayo, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        TextView marca = new TextView(this);
+        marca.setText("M\nA\nC\nR\nA");
+        marca.setTextSize(TypedValue.COMPLEX_UNIT_SP, 6.5f);
+        marca.setTextColor(0xF2FFFFFF);
+        marca.setGravity(Gravity.CENTER);
+        marca.setTypeface(Typeface.DEFAULT_BOLD);
+        marca.setIncludeFontPadding(false);
+        marca.setLineSpacing(0, 0.92f);
+        caja.addView(marca, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        lpPestana = new WindowManager.LayoutParams(
+                w, hh,
                 Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                         : WindowManager.LayoutParams.TYPE_PHONE,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 PixelFormat.TRANSLUCENT);
-        lpBurbuja.gravity = Gravity.TOP | Gravity.START;
-        lpBurbuja.x = dp(6);
-        lpBurbuja.y = (int) (dm.heightPixels * 0.30f);
+        lpPestana.gravity = Gravity.TOP | Gravity.START;
+        lpPestana.x = ladoDerecha ? Math.max(0, pant[0] - w) : 0;
+        lpPestana.y = yIni;
 
-        b.setOnTouchListener(new View.OnTouchListener() {
+        caja.setOnTouchListener(new View.OnTouchListener() {
             private float downX, downY;
             private int iniX, iniY;
             private boolean movio;
@@ -234,25 +337,34 @@ public class PanelService extends Service {
                     case MotionEvent.ACTION_DOWN:
                         downX = e.getRawX();
                         downY = e.getRawY();
-                        iniX = lpBurbuja.x;
-                        iniY = lpBurbuja.y;
+                        iniX = lpPestana.x;
+                        iniY = lpPestana.y;
                         movio = false;
                         return true;
-                    case MotionEvent.ACTION_MOVE:
+                    case MotionEvent.ACTION_MOVE: {
                         float dx = e.getRawX() - downX;
                         float dy = e.getRawY() - downY;
-                        if (Math.abs(dx) > dp(6) || Math.abs(dy) > dp(6)) movio = true;
+                        if (Math.abs(dx) > dp(5) || Math.abs(dy) > dp(5)) movio = true;
                         if (movio) {
-                            DisplayMetrics m = getResources().getDisplayMetrics();
-                            int maxX = Math.max(0, m.widthPixels - dp(58));
-                            int maxY = Math.max(0, m.heightPixels - dp(70));
-                            lpBurbuja.x = Math.max(0, Math.min(maxX, iniX + (int) dx));
-                            lpBurbuja.y = Math.max(0, Math.min(maxY, iniY + (int) dy));
-                            try { wm.updateViewLayout(v, lpBurbuja); } catch (Throwable ignored) { }
+                            int[] m = pantalla();
+                            int minY = dp(44);
+                            int maxY = Math.max(minY, m[1] - hh - dp(28));
+                            lpPestana.y = Math.max(minY, Math.min(maxY, iniY + (int) dy));
+                            if (Math.abs(dx) > dp(50)) {
+                                ladoDerecha = e.getRawX() > m[0] / 2f;
+                            }
+                            lpPestana.x = ladoDerecha ? Math.max(0, m[0] - w) : 0;
+                            try { wm.updateViewLayout(v, lpPestana); } catch (Throwable ignored) { }
                         }
                         return true;
+                    }
                     case MotionEvent.ACTION_UP:
-                        if (!movio) alternarPanel();
+                        if (!movio) {
+                            alternarPanel();
+                        } else {
+                            guardarPosicion();
+                            if (panelAbierto) quitarPanel();
+                        }
                         return true;
                     case MotionEvent.ACTION_CANCEL:
                         return true;
@@ -261,8 +373,8 @@ public class PanelService extends Service {
             }
         });
 
-        wm.addView(b, lpBurbuja);
-        burbuja = b;
+        wm.addView(caja, lpPestana);
+        pestana = caja;
     }
 
     private void alternarPanel() {
@@ -271,15 +383,29 @@ public class PanelService extends Service {
     }
 
     private void quitarPanel() {
-        if (panel != null && wm != null) {
-            try { wm.removeView(panel); } catch (Throwable ignored) { }
-        }
+        final View p = panel;
         panel = null;
         txtStats = null;
         txtRes = null;
         btnBoost = null;
         btnHud = null;
         panelAbierto = false;
+        if (p == null || wm == null) return;
+        try {
+            float destino = ladoDerecha ? p.getWidth() : -p.getWidth();
+            if (destino == 0f) {
+                wm.removeView(p);
+                return;
+            }
+            p.animate().translationX(destino).setDuration(170).withEndAction(new Runnable() {
+                @Override
+                public void run() {
+                    try { wm.removeView(p); } catch (Throwable ignored) { }
+                }
+            }).start();
+        } catch (Throwable t) {
+            try { wm.removeView(p); } catch (Throwable ignored) { }
+        }
     }
 
     // ------------------------------------------------------------------ HUD (punto de mira)
@@ -345,7 +471,7 @@ public class PanelService extends Service {
         }
     }
 
-    // ------------------------------------------------------------------ panel
+    // ------------------------------------------------------------------ panel lateral
 
     private GradientDrawable fondo(int colorArriba, int colorAbajo, int stroke, float radioDp) {
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
@@ -399,7 +525,7 @@ public class PanelService extends Service {
         cab.addView(texto("GAME ASSISTANT", 9, 0xFF7FE9FF, true));
         caja.addView(cab, ancho(0));
 
-        TextView sub = texto("Arrastra el ⚡ y tócalo para abrir/cerrar · no lee toques del juego", 9.5f, 0xFF8FB4EA, false);
+        TextView sub = texto("Pestaña pegada al borde: arrástrala y tócala para abrir/cerrar · entrena ENCIMA de tu juego sin hack", 9.5f, 0xFF8FB4EA, false);
         caja.addView(sub, ancho(3));
 
         txtStats = texto("Leyendo estado del teléfono…", 13, 0xFFEAF4FF, true);
@@ -421,6 +547,14 @@ public class PanelService extends Service {
             }
         });
         caja.addView(btnPro, ancho(6));
+
+        TextView btnEntreno = boton("🎯 Entrenar ENCIMA del juego", 0xFF123D2E, 0xFF0B2A20, 0xFFB8FFD9, 0xFF1F8F63, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                iniciarEntreno();
+            }
+        });
+        caja.addView(btnEntreno, ancho(6));
 
         btnHud = boton("", 0xFF122056, 0xFF0B1740, 0xFFFFFFFF, 0xFF23418F, new View.OnClickListener() {
             @Override
@@ -454,17 +588,20 @@ public class PanelService extends Service {
         caja.addView(fila, ancho(0));
 
         panel = caja;
-        DisplayMetrics dm = getResources().getDisplayMetrics();
+        int[] pant = pantalla();
+        int anchoPanel = Math.min(dp(308), pant[0] - dp(46));
         lpPanel = new WindowManager.LayoutParams(
-                Math.min(dp(300), dm.widthPixels - dp(20)), WindowManager.LayoutParams.WRAP_CONTENT,
+                anchoPanel, WindowManager.LayoutParams.WRAP_CONTENT,
                 Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                         : WindowManager.LayoutParams.TYPE_PHONE,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 PixelFormat.TRANSLUCENT);
-        lpPanel.gravity = Gravity.TOP | Gravity.START;
-        lpPanel.x = dp(6);
-        int y = (burbuja != null && lpBurbuja != null) ? lpBurbuja.y - dp(70) : (int) (dm.heightPixels * 0.18f);
-        lpPanel.y = Math.max(dp(40), Math.min(y, Math.max(dp(40), dm.heightPixels - dp(460))));
+        lpPanel.gravity = Gravity.TOP | (ladoDerecha ? Gravity.END : Gravity.START);
+        lpPanel.x = 0;
+        int yPestana = lpPestana != null ? lpPestana.y : (int) (pant[1] * 0.36f);
+        int y = yPestana - dp(70);
+        lpPanel.y = Math.max(dp(44), Math.min(y, Math.max(dp(44), pant[1] - dp(430))));
+        panel.setTranslationX(ladoDerecha ? anchoPanel : -anchoPanel);
         try {
             wm.addView(panel, lpPanel);
         } catch (Throwable t) {
@@ -473,7 +610,37 @@ public class PanelService extends Service {
             return;
         }
         panelAbierto = true;
+        panel.animate().translationX(0f).setDuration(200).setInterpolator(new DecelerateInterpolator()).start();
         actualizarStats();
+    }
+
+    private void iniciarEntreno() {
+        quitarPanel();
+        if (entreno != null) return;
+        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "Falta el permiso «Aparecer sobre otras apps» para entrenar encima del juego", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (pestana != null) pestana.setVisibility(View.GONE);
+        entreno = new EntrenoOverlay(this, wm, new EntrenoOverlay.Listener() {
+            @Override
+            public void alCerrarEntreno(String resumen, boolean guardada) {
+                entreno = null;
+                if (vivo && pestana != null) pestana.setVisibility(View.VISIBLE);
+                if (resumen != null) {
+                    try {
+                        Toast.makeText(PanelService.this, (guardada ? "✅ Perfil guardado · " : "") + resumen, Toast.LENGTH_LONG).show();
+                    } catch (Throwable ignored) { }
+                }
+            }
+        });
+        try {
+            entreno.mostrar();
+        } catch (Throwable t) {
+            entreno = null;
+            if (pestana != null) pestana.setVisibility(View.VISIBLE);
+            Toast.makeText(this, "No se pudo iniciar el entrenamiento sobre el juego: " + t.getMessage(), Toast.LENGTH_LONG).show();
+        }
     }
 
     private void lanzarBoost() {
@@ -541,7 +708,7 @@ public class PanelService extends Service {
             JSONObject alm = e.optJSONObject("almacenamiento");
             String al = alm != null ? ("Almacenamiento " + alm.optInt("pct", 0) + "% · " + alm.optDouble("libreGb", 0) + " GB libres\n") : "";
             s = "RAM " + ramPct + "% · " + libreMb + " de " + totalMb + " MB libres\n"
-                    + "Batería " + b + "\n" + al + "Toca el ⚡ para este panel";
+                    + "Batería " + b + "\n" + al + "Toca la pestaña ⚡ del borde para abrir/cerrar";
         } catch (Throwable t) {
             s = "No se pudo leer RAM/batería";
         }
@@ -578,7 +745,7 @@ public class PanelService extends Service {
             try {
                 NotificationChannel ch = new NotificationChannel(CANAL, "MACRA Panel de juego",
                         NotificationManager.IMPORTANCE_LOW);
-                ch.setDescription("Burbuja flotante para boostear y ver el estado del cel sobre tus juegos.");
+                ch.setDescription("Pestaña lateral flotante para boostear y ver el estado del cel sobre tus juegos.");
                 ch.setShowBadge(false);
                 nm.createNotificationChannel(ch);
             } catch (Throwable ignored) { }
@@ -598,7 +765,7 @@ public class PanelService extends Service {
             b = new Notification.Builder(this);
         }
         b.setContentTitle("MACRA Panel de juego activo")
-                .setContentText("Toca el ⚡ flotante sobre tu juego para boostear o abrir el entrenamiento Pro")
+                .setContentText("Toca la pestaña ⚡ del borde de la pantalla para boostear o abrir el entrenamiento Pro")
                 .setSmallIcon(android.R.drawable.stat_notify_sync)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)

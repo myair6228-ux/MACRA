@@ -2,8 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     package="com.macra.mobile"
-    android:versionCode="3"
-    android:versionName="1.5.0">
+    android:versionCode="5"
+    android:versionName="1.6.0">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
 
@@ -52,7 +52,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Panel flotante de juego: muestra RAM/bateria, aplica boost y abre el entrenamiento Pro sobre el juego." />
+                android:value="Panel lateral de juego (estilo OPPO Reno): pestana al borde, RAM/bateria, boost, entrenamiento dibujado encima del juego y acceso a Pro." />
         </service>
 
         <receiver
