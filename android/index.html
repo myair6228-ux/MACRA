@@ -276,6 +276,53 @@
   .toast{position:fixed;left:14px;right:14px;bottom:92px;background:#101827;border:1px solid var(--cyan);
     color:var(--txt);padding:12px 14px;border-radius:15px;font-size:13px;z-index:20;display:none;
     box-shadow:0 10px 34px rgba(0,0,0,.6),0 0 22px rgba(0,229,255,.18);line-height:1.4}
+
+  /* ====== MACRA Pro: entrenamiento tactil, sensibilidad y boton de disparo ====== */
+  .pro-hero .fine{font-size:11.5px;color:var(--dim);line-height:1.5}
+  .arena{position:relative;border-radius:18px;overflow:hidden;border:1px solid #24468f;
+    background:radial-gradient(circle at 50% 35%, rgba(47,108,255,.35), transparent 60%),linear-gradient(180deg,#071640,#030a22);
+    touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+  .arena-top{display:flex;align-items:center;gap:8px;padding:10px 12px;font-size:11px;font-weight:800;color:#cfe4ff;
+    background:rgba(4,10,34,.65);position:relative;z-index:3}
+  .arena-top #arenaTitle{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .arena-top #arenaTimer{color:#7fe9ff;font-variant-numeric:tabular-nums}
+  .arena-x{border:0;background:#1b2a5a;color:#cfe4ff;border-radius:9px;padding:5px 10px;font-weight:900;font-size:12px}
+  .arena-play{position:relative;height:300px;touch-action:none;overflow:hidden}
+  .arena-msg{position:absolute;left:10px;right:10px;bottom:8px;text-align:center;font-size:11.5px;font-weight:800;
+    color:#cfe4ff;pointer-events:none;text-shadow:0 1px 4px #000;z-index:4}
+  .arena-ready{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;
+    padding:18px;text-align:center;color:#dbeafe;font-size:13px;line-height:1.45;background:rgba(4,10,34,.55);z-index:5}
+  .arena-ready .btn{width:auto;min-width:190px;margin:0}
+  .arena-res{display:flex;flex-direction:column;gap:5px}
+  .arena-res b{font-size:15px;color:#86efac}
+  .arena-res span{font-size:13px;color:#eaf4ff;font-weight:800}
+  .arena-res small{font-size:11px;color:#fde68a;line-height:1.4}
+  .arena-target{position:absolute;border-radius:50%;touch-action:none;transition:transform .1s,opacity .1s;
+    background:radial-gradient(circle at 38% 32%,#fff 0%,#7fe9ff 35%,#2f6bff 75%,#1b3ea8 100%);
+    box-shadow:0 0 18px rgba(47,216,255,.85),0 0 0 3px rgba(255,255,255,.75)}
+  .arena-target:after{content:"";position:absolute;inset:42%;border-radius:50%;background:#04102e}
+  .arena-move,.arena-static{pointer-events:none}
+  .arena-joy{position:absolute;bottom:22px;width:92px;height:92px;border-radius:50%;border:2px solid rgba(127,233,255,.65);
+    background:rgba(18,35,90,.65);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:900;
+    color:#9fd8ff;letter-spacing:.6px;touch-action:none}
+  .arena-joy.on{background:rgba(47,216,255,.35);box-shadow:0 0 22px rgba(47,216,255,.6)}
+  .arena-fire-btn{position:absolute;bottom:24px;border-radius:50%;overflow:hidden;touch-action:none;
+    background:radial-gradient(circle at 40% 32%,#ff8aa8,#ff2d78 55%,#b9144c);border:2px solid rgba(255,255,255,.75);
+    color:#fff;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:900;letter-spacing:.3px;
+    box-shadow:0 0 20px rgba(255,45,120,.55);transition:transform .07s}
+  .arena-help{font-size:11.5px;color:var(--dim);line-height:1.5;margin-top:8px}
+  .hist{display:flex;flex-direction:column;gap:3px;padding:9px 10px;border:1px solid var(--line);border-radius:12px;
+    background:rgba(8,18,54,.6);margin-bottom:7px;font-size:12px}
+  .hist span{font-size:11px;color:var(--dim);line-height:1.45}
+  .cfg-row{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;font-weight:800;margin-top:10px;color:#cfe4ff}
+  .cfg-preview{position:relative;height:150px;border-radius:16px;border:1px solid #24468f;overflow:hidden;margin:10px 0 6px;
+    background:radial-gradient(circle at 50% 35%,rgba(47,108,255,.3),transparent 60%),linear-gradient(180deg,#071640,#030a22)}
+  .cp-joy,.cp-fire{position:absolute;bottom:16px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    font-weight:900;text-align:center;overflow:hidden}
+  .cp-joy{width:64px;height:64px;border:2px solid rgba(127,233,255,.65);background:rgba(18,35,90,.65);color:#9fd8ff;font-size:8px}
+  .cp-fire{background:radial-gradient(circle at 40% 32%,#ff8aa8,#ff2d78 55%,#b9144c);border:2px solid rgba(255,255,255,.75);
+    color:#fff;font-size:8px;box-shadow:0 0 16px rgba(255,45,120,.55)}
+  input[type=range]{accent-color:#2fd8ff;height:28px;margin:2px 0;touch-action:pan-y}
 </style>
 </head>
 <body>
@@ -323,6 +370,7 @@
   <button data-tab="inicio" class="on"><span class="ic">🏠</span>Inicio</button>
   <button data-tab="apps"><span class="ic">📦</span>Apps</button>
   <button data-tab="booster"><span class="ic">🚀</span>Booster</button>
+  <button data-tab="pro"><span class="ic">🎯</span>Pro</button>
   <button data-tab="guia"><span class="ic">🎮</span>Guía</button>
 </nav>
 
@@ -332,7 +380,7 @@
 (function(){
   const nat = window.MacraNative || null;
   const S = { tab:"inicio", estado:null, estadoBooster:null, apps:[], permiso:false, filtro:"grandes", q:"",
-              carga:true, juegos:[], juegosCarga:true, boost:null, ocupado:false,
+              carga:true, juegos:[], juegosCarga:true, boost:null, ocupado:false, pro:null,
               bgAuto:{activo:false, intervaloSeg:30, notifOk:true, sinRestriccionBateria:true, carga:true} };
   const $ = (s, r) => (r||document).querySelector(s);
   const view = $("#view");
@@ -365,8 +413,25 @@
         S.estadoBooster = JSON.parse(nat.estadoBooster());
         S.permiso = !!S.estado.permisoUso;
         cargarBg(false);
+        cargarPro(false);
       }
     }catch(e){ S.estado = S.estado || null; }
+    if(render!==false) pintar();
+  }
+  function cargarPro(render){
+    try{
+      if(nat && nat.estadoPro){
+        const info = JSON.parse(nat.estadoPro());
+        let sesiones = [];
+        try{ const s = JSON.parse(nat.sesionesPro()); if(Array.isArray(s)) sesiones = s; }catch(e){}
+        let cfg = {};
+        try{ cfg = JSON.parse(nat.cargarCfgPro()) || {}; }catch(e){}
+        const base = {juego:"freefire", dedos:"2", disparo:"derecha", tamano:52, opacidad:85};
+        S.pro = { info, sesiones, cfg: Object.assign(base, cfg) };
+      }
+    }catch(e){
+      if(!S.pro) S.pro = { info:{}, sesiones:[], cfg:{juego:"freefire", dedos:"2", disparo:"derecha", tamano:52, opacidad:85} };
+    }
     if(render!==false) pintar();
   }
   function cargarBg(render){
@@ -402,8 +467,10 @@
 
   window.MacraAcciones = {
     setTab(t){
+      if(T && T.activo){ toast("Termina o sal del entrenamiento (✕) antes de cambiar de pestaña."); return; }
       S.tab = t;
       document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on", b.dataset.tab===t));
+      if(t==="pro") cargarPro(false);
       pintar(); window.scrollTo(0,0);
       if(t==="booster" && !S.juegos.length) cargarJuegos(true);
       if(t==="inicio" || t==="booster") cargarBg(false);
@@ -499,6 +566,50 @@
       if(confirm("¿Desinstalar " + nombre + "?\n\nAndroid te pedirá confirmar en su propia ventana.")){
         nat.desinstalar(pkg);
       }
+    },
+
+    // ---------------- MACRA Pro ----------------
+    refrescarPro(){ cargarPro(true); },
+    proJuego(j){ if(!S.pro) return; S.pro.cfg.juego = j; guardarCfgPro(); pintar(); },
+    proDisparo(l){ if(!S.pro) return; S.pro.cfg.disparo = l; guardarCfgPro(); pintar(); },
+    proDedos(d){ if(!S.pro) return; S.pro.cfg.dedos = String(d); guardarCfgPro(); pintar(); },
+    aplicarTamano(v){ if(!S.pro) return; S.pro.cfg.tamano = Number(v); guardarCfgPro(); pintar(); },
+    proCfgLive(k, v){
+      if(!S.pro) return;
+      const cfg = S.pro.cfg; cfg[k] = Number(v);
+      guardarCfgPro();
+      const lbl = document.getElementById(k==="tamano" ? "lblTam" : "lblOp");
+      if(lbl) lbl.textContent = cfg[k] + "%";
+      const fire = document.getElementById("cpFire");
+      if(fire && k==="tamano"){ const px = tamPreview(cfg); fire.style.width = px+"px"; fire.style.height = px+"px"; }
+      if(fire && k==="opacidad"){ fire.style.opacity = (Number(cfg.opacidad)/100).toFixed(2); }
+    },
+    iniciarTest(tipo){ iniciarTest(tipo); },
+    salirTest(){ if(T){ T = null; pintar(); } },
+    borrarHistorial(){
+      if(!nat || !S.pro) return;
+      if(confirm("¿Borrar el historial de entrenamientos Pro?")){
+        try{ nat.limpiarSesionesPro(); }catch(e){}
+        S.pro.sesiones = []; pintar(); toast("Historial Pro borrado");
+      }
+    },
+    panelToggle(){
+      if(!nat) return;
+      try{
+        const activo = !!(S.pro && S.pro.info && S.pro.info.panelActivo);
+        if(activo){
+          nat.detenerPanel(); toast("Panel flotante apagado"); cargarPro(true);
+        }else{
+          const r = JSON.parse(nat.iniciarPanel());
+          if(r.necesitaPermiso){ toast("Concede «Aparecer sobre otras apps» y vuelve: el panel se abrirá solo."); return; }
+          toast(r.ok ? "⚡ Panel flotante activado. Busca el ⚡ sobre tus juegos." : ("No se pudo abrir el panel: " + (r.error||"revisa el permiso")));
+          cargarPro(true);
+        }
+      }catch(e){ toast("Error con el panel: " + e); }
+    },
+    panelAuto(v){
+      if(!nat) return;
+      try{ nat.setAutoPanel(!!v); cargarPro(true); toast(v ? "Auto-inicio del panel al abrir juegos: ACTIVADO" : "Auto-inicio del panel: desactivado"); }catch(e){ toast("Error: " + e); }
     }
   };
 
@@ -773,12 +884,487 @@
     </div>`;
   }
 
+  // ================================================================ MACRA PRO
+  const JUEGOS = {
+    freefire: { nombre:"Free Fire / Max (Lobo)", campos:[["General",95],["Punto rojo",92],["Mira 2x",80],["Mira 4x",65],["Francotirador",55],["Mira libre",65]] },
+    pubg: { nombre:"PUBG / BGMI (BR)", campos:[["Cámara 3ª persona",100],["Cámara 1ª persona",100],["Punto rojo",95],["Mira 2x",85],["Mira 3x",75],["Mira 4x",65],["Mira 6x",50],["Francotirador",45],["Mira libre",70]] },
+    cod: { nombre:"Call of Duty Mobile", campos:[["Cámara estándar",100],["Punto rojo",95],["Mira 2x",85],["Mira 3x",80],["Mira 4x",70],["Francotirador",55]] },
+    generico: { nombre:"Otro juego", campos:[["General",100],["Mira",85],["Francotirador",60]] }
+  };
+  let T = null;
+  function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+  function promedio(ses, k){ const v = ses.map(s=>Number(s[k])).filter(x=>isFinite(x) && x>0); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : 0; }
+  function tamPreview(cfg){ return Math.max(42, Math.min(72, Math.round(52 + (Number(cfg.tamano||52)-50)))); }
+  function guardarCfgPro(){ try{ if(nat && nat.guardarCfgPro) nat.guardarCfgPro(JSON.stringify(S.pro.cfg)); }catch(e){} }
+
+  function calcularPerfil(sesiones, info, cfg){
+    const todas = (sesiones||[]).filter(s=>s && s.reaccionMs && s.trackingPx);
+    const ult = todas.slice(-3);
+    const n = todas.length;
+    const cfgD = Object.assign({juego:"freefire", dedos:"2", disparo:"derecha", tamano:52, opacidad:85}, cfg||{});
+    const base = { n, confianza: n===0 ? "Sin medir" : (n===1 ? "Inicial (1 sesión)" : (n<4 ? "Afinado ("+n+" sesiones)" : "Estable ("+n+" sesiones)")),
+      ajuste:0, tamano:Number(cfgD.tamano)||52, reaccionMs:0, precisionPx:0, trackingPx:0, muestraHz:0, fuegoTps:0, multitouch:false, notas:[] };
+    if(!n){
+      base.notas.push("Aún no hay sesiones: estos valores son la base para tu pantalla. Haz el entrenamiento 1 o 2 veces y se ajustan a tu toque.");
+      return base;
+    }
+    const reac = promedio(ult,"reaccionMs"), prec = promedio(ult,"precisionPx"), track = promedio(ult,"trackingPx"), hz = promedio(ult,"muestraHz"), tps = promedio(ult,"fuegoTps");
+    const multi = ult.filter(s=>s.multitouch).length >= Math.ceil(ult.length/2);
+    let ajuste = 0; const notas = [];
+    if(prec > 26){ ajuste -= 10; notas.push("Tu toque se desvía bastante del centro: bajé la sensibilidad para que no te pases de largo."); }
+    else if(prec > 18){ ajuste -= 5; notas.push("Precisión mejorable: sensibilidad un poco más baja."); }
+    else if(prec < 10){ ajuste += 4; notas.push("Muy buena precisión: puedes subir un poco la sensibilidad."); }
+    if(track > 60){ ajuste -= 8; notas.push("Te cuesta seguir el blanco: sensibilidad más baja para controlar mejor el arrastre."); }
+    else if(track > 40){ ajuste -= 4; notas.push("Seguimiento regular: sensibilidad moderada."); }
+    else if(track < 24){ ajuste += 4; notas.push("Sigues muy bien el blanco: aguanta algo más de sensibilidad."); }
+    if(reac > 480){ ajuste -= 4; notas.push("Reacción lenta (>480 ms): botón de disparo más grande y mira con más margen."); }
+    if(hz && hz < 80){ ajuste -= 5; notas.push("La muestra táctil medida es baja ("+Math.round(hz)+" Hz): sensibilidad un poco más baja para evitar saltos."); }
+    if(multi && tps >= 5) ajuste += 2;
+    ajuste = Math.round(clamp(ajuste, -18, 10));
+    let tamano = Number(cfgD.tamano)||52;
+    if(n >= 2){
+      if(reac > 480) tamano += 5;
+      if(prec > 26) tamano += 4;
+      if(multi && tps >= 6) tamano -= 3;
+    }
+    if(String(cfgD.dedos)==="3" || String(cfgD.dedos)==="4") tamano -= 3;
+    tamano = Math.round(clamp(tamano, 42, 68));
+    base.ajuste = ajuste;
+    base.tamano = tamano;
+    base.reaccionMs = Math.round(reac);
+    base.precisionPx = Math.round(prec*10)/10;
+    base.trackingPx = Math.round(track*10)/10;
+    base.muestraHz = Math.round(hz);
+    base.fuegoTps = Math.round(tps*10)/10;
+    base.multitouch = multi;
+    base.notas = notas;
+    return base;
+  }
+
+  // ---------------------------------------------------------------- vista Pro
+  function filaHist(s){
+    let f = "";
+    try{ f = new Date(s.ts).toLocaleString("es-MX",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"}); }catch(e){ f = "sesión"; }
+    return `<div class="hist"><b>${esc(f)}</b><span>Reacción ${s.reaccionMs} ms · precisión ${s.precisionPx} px · seguimiento ${s.trackingPx} px · ${s.muestraHz||"—"} Hz · ${s.fuegoTps} disp/s${s.multitouch?" · multitouch ✓":""}</span></div>`;
+  }
+
+  function vistaPro(){
+    const p = S.pro || { info:{}, sesiones:[], cfg:{} };
+    const info = p.info || {};
+    const cfg = Object.assign({juego:"freefire", dedos:"2", disparo:"derecha", tamano:52, opacidad:85}, p.cfg||{});
+    const ses = Array.isArray(p.sesiones) ? p.sesiones : [];
+    const perfil = calcularPerfil(ses, info, cfg);
+    const juego = JUEGOS[cfg.juego] || JUEGOS.freefire;
+    const vals = juego.campos.map(([nom, b]) => [nom, b, Math.round(clamp(b*(1+perfil.ajuste/100), 20, 100))]);
+    const tabla = vals.map(([nom, b, v]) => {
+      const d = v - b;
+      return `<tr><td>${esc(nom)}</td><td class="peso">${v}</td><td><small>${d===0 ? "base" : (d>0 ? "+"+d+" (subir)" : d+" (bajar)")}</small></td></tr>`;
+    }).join("");
+    const pxFire = tamPreview(cfg);
+    const ladoJoy = cfg.disparo==="izquierda" ? "right:14px" : "left:14px";
+    const ladoFire = cfg.disparo==="izquierda" ? "left:16px" : "right:16px";
+    const panelOn = !!info.panelActivo;
+    const overlayOk = !!info.overlayPermiso;
+
+    const arena = T ? `<div class="card" id="proArenaCard"><h3>🎯 Entrenamiento Pro</h3><div id="arenaWrap"></div></div>` : "";
+
+    const entrenamiento = !T ? `<div class="card">
+      <h3>🎮 Entrenamiento: detecta cómo juegas con tus dedos</h3>
+      <div class="fine">MACRA no puede leer tus toques dentro de Free Fire ni de otro juego (Android lo prohíbe), así que los mide en su propio entrenamiento: reacción, precisión, seguimiento del blanco, frecuencia táctil y disparo con 2 dedos. Hazlo <b>1 o 2 veces</b> y tu perfil se afina solo para este celular.</div>
+      <button class="btn primary big" onclick="MacraAcciones.iniciarTest('full')">▶ Entrenamiento completo (3 rondas · ~30 s)</button>
+      <div class="row">
+        <button class="btn ghost" onclick="MacraAcciones.iniciarTest('aim')">🎯 Reacción</button>
+        <button class="btn ghost" onclick="MacraAcciones.iniciarTest('track')">👆 Seguimiento</button>
+      </div>
+      <div class="row">
+        <button class="btn ghost" onclick="MacraAcciones.iniciarTest('fire')">🔫 Disparo y multitouch</button>
+        <button class="btn ghost" onclick="MacraAcciones.setTab('booster')">🚀 Ir al Booster</button>
+      </div>
+      <div class="fine" style="margin-top:8px">Solo el entrenamiento completo guarda tu perfil. Las prácticas individuales no se guardan.</div>
+    </div>` : "";
+
+    const cardSens = `<div class="card">
+      <h3>🎚️ Sensibilidad recomendada</h3>
+      <div class="chips">${Object.keys(JUEGOS).map(k=>`<button class="chip ${cfg.juego===k?"on":""}" onclick="MacraAcciones.proJuego('${k}')">${JUEGOS[k].nombre}</button>`).join("")}</div>
+      <table class="tabla">
+        <tr><th>Ajuste en ${esc(juego.nombre)}</th><th>Valor</th><th>Cómo va</th></tr>
+        ${tabla}
+      </table>
+      <div class="fine" style="margin-top:8px">Son valores de partida (0–100) ya ajustados con tu perfil. Cópialos en los ajustes del juego y pruébalos en su entrenamiento: si la mira se pasa, baja 5–10; si te cuesta girar, sube 5–10. MACRA no cambia los ajustes del juego por ti.</div>
+      ${perfil.notas.length ? `<div class="tip" style="margin-top:8px">${perfil.notas.map(n=>"• "+esc(n)).join("<br>")}</div>` : ""}
+    </div>`;
+
+    const cardDisparo = `<div class="card">
+      <h3>🔫 Botón de disparo y modo de dedos</h3>
+      <div class="cfg-preview">
+        <div class="cp-joy" style="${ladoJoy}">MOVER</div>
+        <div class="cp-fire" id="cpFire" style="width:${pxFire}px;height:${pxFire}px;opacity:${(Number(cfg.opacidad)/100).toFixed(2)};${ladoFire}">DISPARO</div>
+      </div>
+      <div class="fine">Vista previa dentro de MACRA. En el juego se logra en <b>Personalizar HUD / Diseño de controles</b>: mismo tamaño y lado, con opacidad media para que no te tape la mira.</div>
+      <div class="cfg-row"><span>Tamaño del botón</span><b id="lblTam">${cfg.tamano}%</b></div>
+      <input type="range" min="40" max="70" step="1" value="${cfg.tamano}" oninput="MacraAcciones.proCfgLive('tamano', this.value)">
+      <div class="cfg-row"><span>Opacidad</span><b id="lblOp">${cfg.opacidad}%</b></div>
+      <input type="range" min="40" max="100" step="5" value="${cfg.opacidad}" oninput="MacraAcciones.proCfgLive('opacidad', this.value)">
+      <div class="cfg-row"><span>Lado del disparo</span></div>
+      <div class="chips" style="margin-bottom:0">
+        <button class="chip ${cfg.disparo!=="izquierda"?"on":""}" onclick="MacraAcciones.proDisparo('derecha')">Diestro (derecha)</button>
+        <button class="chip ${cfg.disparo==="izquierda"?"on":""}" onclick="MacraAcciones.proDisparo('izquierda')">Zurdo (izquierda)</button>
+      </div>
+      <div class="cfg-row"><span>Dedos que usas</span></div>
+      <div class="chips" style="margin-bottom:4px">
+        ${["2","3","4"].map(d=>`<button class="chip ${String(cfg.dedos)===d?"on":""}" onclick="MacraAcciones.proDedos('${d}')">${d} dedos</button>`).join("")}
+      </div>
+      <div class="fine">Recomendado para tu perfil: botón al <b>${perfil.tamano}%</b>${perfil.n>=2 ? "" : " (se afina después de 2 sesiones)"}. ${cfg.dedos==="2" ? "2 dedos: un pulgar mueve y el otro dispara." : (cfg.dedos==="3" ? "3 dedos: dos pulgares y un índice para disparar o mirar." : "4 dedos: dos pulgares y dos índices; el botón puede ser más chico.")}</div>
+      ${perfil.n >= 2 && perfil.tamano !== Number(cfg.tamano) ? `<button class="btn ghost" onclick="MacraAcciones.aplicarTamano(${perfil.tamano})">Usar tamaño recomendado (${perfil.tamano}%)</button>` : ""}
+      <button class="btn primary" onclick="MacraAcciones.iniciarTest('fire')">🔫 Practicar disparo con este botón</button>
+      <div class="tip" style="margin-top:8px"><b>Honesto:</b> esto no es aimbot ni hack. MACRA no puede (ni debe) meter dedos virtuales en el juego, leer su memoria ni bajarle el retroceso. Lo que sí hace: medir tu toque, decirte qué sensibilidad y qué tamaño de botón te conviene, y entrenarte para que tu pulgar responda.</div>
+    </div>`;
+
+    const cardPanel = `<div class="card">
+      <h3>⚡ Panel flotante (estilo OPPO Reno / Game Assistant)</h3>
+      <div class="vig ${panelOn ? "on" : ""}">
+        <div class="vig-top">
+          <div class="vig-dot"></div>
+          <div class="info">
+            <div class="name">${panelOn ? "⚡ Panel flotante activo" : "🌙 Panel flotante apagado"}</div>
+            <div class="meta">${panelOn ? "Arrastra el ⚡ sobre tu juego y tócalo para abrir el panel" : "Burbuja ⚡ con RAM, batería, BOOST y acceso a Pro"}</div>
+          </div>
+          <button class="vig-btn ${panelOn ? "off" : ""}" onclick="MacraAcciones.panelToggle()">${panelOn ? "Apagar" : "Activar"}</button>
+        </div>
+        <div class="vig-extra">Pide el permiso <b>“Aparecer sobre otras apps”</b> (Android lo muestra en Ajustes). El panel no lee tus toques dentro del juego ni inyecta disparos: solo muestra estado, boostea y abre Pro.${overlayOk ? "" : " <span style=" + '"color:#fde68a"' + ">Falta conceder el permiso.</span>"}</div>
+      </div>
+      <button class="btn ${info.autoPanel ? "green" : "ghost"}" onclick="MacraAcciones.panelAuto(${info.autoPanel ? "false" : "true"})">${info.autoPanel ? "✅ Auto-inicio al abrir juegos: ACTIVADO" : "Auto-inicio al abrir juegos: desactivado (tocar para activar)"}</button>
+      <div class="fine">Opcional: cuando lanzas un juego desde <b>Booster → Boost + Jugar</b>, el panel flotante se enciende solo si lo dejas configurado.</div>
+    </div>`;
+
+    const cardHist = `<div class="card">
+      <h3>📜 Historial de sesiones</h3>
+      ${ses.length ? ses.slice(-5).reverse().map(filaHist).join("") : `<div class="empty">Aún no hay sesiones guardadas. Haz el entrenamiento completo.</div>`}
+      ${ses.length ? `<button class="btn ghost" onclick="MacraAcciones.borrarHistorial()">🗑️ Borrar historial</button>` : ""}
+      <div class="fine">Se guardan solo las últimas 30 sesiones en este celular. No se sube nada a internet.</div>
+    </div>`;
+
+    return `
+    <div class="hero pro-hero">
+      <div class="tag">🎯 MACRA PRO · AJUSTES PARA JUGAR MEJOR</div>
+      <div class="htitle">Tu <span>sensibilidad</span> y botón de disparo</div>
+      <div class="fine">Para ${esc(info.modelo||"tu cel")} · ${info.dpAncho||"?"}×${info.dpAlto||"?"} dp · ${info.refrescoHz||"—"} Hz de pantalla · Android ${esc(info.android||"")}${perfil.muestraHz ? ` · ${perfil.muestraHz} Hz táctil medido` : ""}</div>
+      <div class="tech" style="margin-top:10px">
+        <div class="t ${perfil.n ? "ok" : ""}"><div class="ti">📊</div><div class="tt">Sesiones</div><div class="ts">${perfil.n} ${perfil.n===1 ? "guardada" : "guardadas"}</div></div>
+        <div class="t ${perfil.ajuste!==0 ? "ok" : ""}"><div class="ti">🎚️</div><div class="tt">Ajuste</div><div class="ts">${perfil.ajuste>0 ? "+" : ""}${perfil.ajuste}% sens.</div></div>
+        <div class="t ${perfil.multitouch ? "ok" : ""}"><div class="ti">✌️</div><div class="tt">Toque</div><div class="ts">${perfil.n ? (perfil.multitouch ? "multitouch ✓" : "1 dedo") : "sin medir"}</div></div>
+      </div>
+      <div class="fine" style="margin-top:8px">Nivel del perfil: <b style="color:#8ff0ff">${esc(perfil.confianza)}</b></div>
+    </div>
+    ${arena}
+    ${entrenamiento}
+    ${cardSens}
+    ${cardDisparo}
+    ${cardPanel}
+    ${cardHist}`;
+  }
+
+  // ---------------------------------------------------------------- motor de entrenamiento
+  function pararTest(){ T = null; }
+
+  function iniciarTest(tipo){
+    if(!nat){ toast("Abre MACRA como app en tu Android"); return; }
+    if(T) return;
+    S.tab = "pro";
+    document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on", b.dataset.tab==="pro"));
+    if(!S.pro) cargarPro(false);
+    const fases = tipo==="full" ? ["aim","track","fire"] : [tipo];
+    T = { tipo, fases, idx:0, activo:true, res:{}, cfg:Object.assign({}, S.pro.cfg), fase:null };
+    view.innerHTML = vistaPro();
+    montarFase();
+    window.scrollTo(0,0);
+  }
+
+  function montarFase(){
+    const fase = T.fases[T.idx];
+    T.fase = fase;
+    const wrap = document.getElementById("arenaWrap");
+    if(!wrap){ pararTest(); return; }
+    const intro = {
+      aim: ["Reacción y precisión", "Toca los 6 círculos lo más rápido y al centro que puedas."],
+      track: ["Seguimiento (sensibilidad)", "Mantén el dedo pegado al círculo mientras se mueve, sin levantarlo, durante 8 segundos."],
+      fire: ["Disparo y multitouch", "Con un dedo mantén apretado MOVER y con el otro toca DISPARO sin soltar el primero durante 9 segundos."]
+    }[fase];
+    wrap.innerHTML = `<div class="arena" id="arena">
+        <div class="arena-top"><span id="arenaTitle"></span><span id="arenaTimer"></span><button class="arena-x" id="arenaX" aria-label="Salir">✕</button></div>
+        <div class="arena-play" id="arenaPlay"></div>
+        <div class="arena-msg" id="arenaMsg"></div>
+      </div>
+      <div class="arena-help" id="arenaHelp"></div>`;
+    document.getElementById("arenaTitle").textContent = (T.tipo==="full" ? ("Ronda " + (T.idx+1) + "/3 · ") : "Práctica · ") + intro[0];
+    document.getElementById("arenaHelp").textContent = intro[1];
+    document.getElementById("arenaX").onclick = ()=> MacraAcciones.salirTest();
+    const play = document.getElementById("arenaPlay");
+    const timer = document.getElementById("arenaTimer");
+    const msg = document.getElementById("arenaMsg");
+    const lista = (texto, boton, fn) => {
+      play.innerHTML = `<div class="arena-ready"><div>${texto}</div><button class="btn primary" id="arenaGo">${boton}</button></div>`;
+      document.getElementById("arenaGo").onclick = ()=>{ play.innerHTML = ""; fn(); };
+    };
+    if(fase==="aim") faseAim(play, timer, msg, lista);
+    else if(fase==="track") faseTrack(play, timer, msg, lista);
+    else faseFire(play, timer, msg, lista);
+  }
+
+  function finFase(res, resumen, invalido, aviso){
+    if(!T) return;
+    T.res[T.fase] = invalido ? undefined : res;
+    const play = document.getElementById("arenaPlay");
+    if(!play) return;
+    const esFull = T.tipo === "full";
+    const esUltima = T.idx >= T.fases.length - 1;
+    let titulo, boton;
+    if(invalido){ titulo = "Ronda no válida"; boton = "🔁 Repetir ronda"; }
+    else if(esUltima){ titulo = "✅ Ronda completada"; boton = esFull ? "💾 Guardar mi perfil" : "Volver a Pro"; }
+    else { titulo = "✅ Ronda completada"; boton = "▶ Siguiente ronda"; }
+    play.innerHTML = `<div class="arena-ready"><div class="arena-res"><b>${titulo}</b><span>${esc(resumen)}</span>${aviso ? `<small>${esc(aviso)}</small>` : ""}</div><button class="btn primary" id="arenaNext">${boton}</button></div>`;
+    document.getElementById("arenaNext").onclick = ()=>{
+      if(invalido){ montarFase(); return; }
+      if(esUltima){ terminarTest(); return; }
+      T.idx++;
+      montarFase();
+    };
+  }
+
+  function terminarTest(){
+    if(!T) return;
+    const tipo = T.tipo, r = T.res;
+    const guardar = tipo==="full" && r.aim && r.track && r.fire;
+    T = null;
+    if(guardar){
+      const ses = {
+        ts: Date.now(),
+        reaccionMs: r.aim.reaccionMs, precisionPx: r.aim.precisionPx, fallos: r.aim.fallos || 0,
+        trackingPx: r.track.trackingPx, muestraHz: r.track.muestraHz, velocidadPxS: r.track.velocidadPxS,
+        fuegoTps: r.fire.fuegoTps, disparos: r.fire.disparos, multitouch: !!r.fire.multitouch, maxDedos: r.fire.maxDedos, joyPct: r.fire.joyPct,
+        cfg: Object.assign({}, S.pro.cfg)
+      };
+      try{
+        if(nat && nat.guardarSesionPro){
+          const arr = JSON.parse(nat.guardarSesionPro(JSON.stringify(ses)));
+          if(Array.isArray(arr)) S.pro.sesiones = arr;
+        }
+        const n = S.pro.sesiones.length;
+        toast(n < 2 ? ("✅ Sesión guardada (" + n + "/2). Haz el entrenamiento una vez más para afinar tu perfil.") : ("✅ Perfil actualizado con " + n + " sesiones. Revisa tus ajustes Pro."));
+      }catch(e){ toast("No se pudo guardar la sesión: " + e); }
+    }else{
+      toast("Práctica lista. El entrenamiento completo (3 rondas) es el que guarda tu perfil.");
+    }
+    pintar();
+  }
+
+  // Ronda 1: reaccion + precision
+  function faseAim(play, timer, msg, lista){
+    timer.textContent = "";
+    const N = 6;
+    lista("Cuando aparezca el círculo, tócalo lo más rápido y centrado que puedas. Son 6.", "▶ Empezar ronda", ()=>{
+      let hits = 0, fallos = 0; const reac = [], err = [];
+      let tg = null, t0 = 0, cx = 0, cy = 0; const size = 62;
+      const rect = ()=> play.getBoundingClientRect();
+      msg.textContent = `Aciertos: 0/${N} · fallos: 0`;
+      msg.className = "arena-msg"; msg.style.display = "block"; play.appendChild(msg);
+      play.onpointerdown = (ev)=>{
+        if(ev.target === play && tg){ fallos++; msg.textContent = `Aciertos: ${hits}/${N} · fallos: ${fallos}`; }
+      };
+      function nuevo(){
+        if(!T) return;
+        if(hits >= N){
+          play.onpointerdown = null; play.innerHTML = "";
+          const res = { reaccionMs: Math.round(promedio(reac.map(x=>({v:x})), "v")), precisionPx: Math.round(promedio(err.map(x=>({v:x})), "v")*10)/10, aciertos: hits, fallos };
+          finFase(res, `Reacción ${res.reaccionMs} ms · precisión ${res.precisionPx} px · fallos ${fallos}`);
+          return;
+        }
+        const r = rect();
+        const x = 12 + Math.random()*Math.max(1, r.width - size - 24);
+        const y = 12 + Math.random()*Math.max(1, r.height - size - 24);
+        const el = document.createElement("div");
+        el.className = "arena-target";
+        el.style.left = x+"px"; el.style.top = y+"px"; el.style.width = size+"px"; el.style.height = size+"px";
+        play.appendChild(el);
+        tg = el; t0 = performance.now(); cx = x + size/2; cy = y + size/2;
+        el.addEventListener("pointerdown", (ev)=>{
+          ev.stopPropagation(); ev.preventDefault();
+          const rr = rect();
+          const dx = (ev.clientX - rr.left) - cx, dy = (ev.clientY - rr.top) - cy;
+          reac.push(performance.now() - t0);
+          err.push(Math.hypot(dx, dy));
+          hits++;
+          msg.textContent = `Aciertos: ${hits}/${N} · fallos: ${fallos}`;
+          tg = null;
+          el.remove();
+          setTimeout(nuevo, 150);
+        }, { once:true });
+      }
+      setTimeout(nuevo, 500);
+    });
+  }
+
+  // Ronda 2: seguimiento del blanco + frecuencia de muestra tactil
+  function faseTrack(play, timer, msg, lista){
+    const DURACION = 8000;
+    timer.textContent = "";
+    lista("Mantén el dedo pegado al círculo mientras se mueve, sin levantarlo, durante 8 segundos.", "▶ Empezar seguimiento", ()=>{
+      const el = document.createElement("div");
+      el.className = "arena-target arena-move";
+      el.style.width = "56px"; el.style.height = "56px";
+      play.appendChild(el);
+      play.appendChild(msg);
+      msg.textContent = "Mantén el dedo dentro del círculo";
+      let activo = false, pid = null, px = 0, py = 0;
+      const t0 = performance.now(), fin = t0 + DURACION;
+      let sumErr = 0, sumDt = 0, touchMs = 0, last = t0;
+      const muestras = [];
+      let sumVel = 0, movido = 0, lastX = 0, lastY = 0, lastT = 0;
+      const muestrear = (ev)=>{
+        try{
+          if(ev.getCoalescedEvents){
+            const cs = ev.getCoalescedEvents();
+            if(cs && cs.length){ for(let i=0;i<cs.length;i++) muestras.push(cs[i].timeStamp); return; }
+          }
+        }catch(e){}
+        muestras.push(ev.timeStamp);
+      };
+      const rel = (ev)=>{ const r = play.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; };
+      play.onpointerdown = (ev)=>{
+        ev.preventDefault(); activo = true; pid = ev.pointerId;
+        const q = rel(ev); px = q[0]; py = q[1];
+        try{ play.setPointerCapture(ev.pointerId); }catch(e){}
+        muestras.push(ev.timeStamp);
+      };
+      play.onpointermove = (ev)=>{
+        if(!activo || ev.pointerId !== pid) return;
+        ev.preventDefault(); muestrear(ev);
+        const q = rel(ev), nx = q[0], ny = q[1], now = performance.now();
+        if(lastT){ const dt = Math.max(1, now - lastT); sumVel += Math.hypot(nx-lastX, ny-lastY)/dt; movido++; }
+        lastX = nx; lastY = ny; lastT = now; px = nx; py = ny;
+      };
+      const soltar = (ev)=>{ if(ev.pointerId === pid){ activo = false; pid = null; } };
+      play.onpointerup = soltar; play.onpointercancel = soltar;
+      let raf = 0;
+      const w = play.clientWidth, h = play.clientHeight;
+      function loop(){
+        if(!T) return;
+        const now = performance.now();
+        if(now >= fin){
+          cancelAnimationFrame(raf);
+          play.onpointerdown = null; play.onpointermove = null; play.onpointerup = null; play.onpointercancel = null;
+          play.innerHTML = "";
+          const dur = Math.min(now - t0, DURACION);
+          const errMed = sumDt > 0 ? sumErr / sumDt : 999;
+          const cobertura = dur > 0 ? touchMs / dur : 0;
+          muestras.sort((a,b)=>a-b);
+          const dts = [];
+          for(let i=1;i<muestras.length;i++){ const d = muestras[i] - muestras[i-1]; if(d > 0.2 && d < 80) dts.push(d); }
+          dts.sort((a,b)=>a-b);
+          const med = dts.length ? dts[Math.floor(dts.length/2)] : 0;
+          const hz = med > 0 ? Math.round(1000/med) : 0;
+          const vel = movido ? Math.round(sumVel/movido*1000) : 0;
+          const res = { trackingPx: Math.round(errMed*10)/10, muestraHz: hz, velocidadPxS: vel, coberturaPct: Math.round(Math.max(0, Math.min(1, cobertura))*100), muestras: muestras.length };
+          if(res.coberturaPct < 45){
+            finFase(res, `Seguimiento ${res.trackingPx} px · cobertura ${res.coberturaPct}%`, true, "Casi no mantuviste el dedo en la pantalla. Repite la ronda manteniéndolo pegado al círculo.");
+            return;
+          }
+          finFase(res, `Seguimiento ${res.trackingPx} px · muestra ${hz ? hz+" Hz" : "—"} · cobertura ${res.coberturaPct}% · velocidad ${vel} px/s`);
+          return;
+        }
+        const tt = (now - t0)/1000;
+        const tx = w/2 + (w/2 - 46)*0.86*Math.sin(tt*1.6);
+        const ty = h/2 + (h/2 - 40)*0.80*Math.sin(tt*2.25 + 0.8);
+        el.style.left = (tx - 28) + "px"; el.style.top = (ty - 28) + "px";
+        const dt = Math.max(0, now - last); last = now;
+        sumDt += dt;
+        if(activo) touchMs += dt;
+        sumErr += (activo ? Math.hypot(px - tx, py - ty) : 70) * dt;
+        timer.textContent = Math.max(0, (fin - now)/1000).toFixed(1) + " s";
+        raf = requestAnimationFrame(loop);
+      }
+      raf = requestAnimationFrame(loop);
+    });
+  }
+
+  // Ronda 3: disparo + multitouch con el tamano/lado configurados
+  function faseFire(play, timer, msg, lista){
+    const DURACION = 9000;
+    timer.textContent = "";
+    lista("Mantén un dedo apretado en MOVER (sin soltarlo) y con el otro toca DISPARO lo más rápido que puedas durante 9 segundos.", "▶ Empezar disparo", ()=>{
+      const cfg = T.cfg;
+      const lado = cfg.disparo === "izquierda";
+      const fs = tamPreview(cfg);
+      const op = Math.max(.35, Math.min(1, Number(cfg.opacidad)/100));
+      const joyStyle = lado ? "right:16px" : "left:16px";
+      const fireStyle = lado ? "left:16px" : "right:16px";
+      play.innerHTML = "";
+      const joy = document.createElement("div");
+      joy.className = "arena-joy"; joy.id = "joy"; joy.style.cssText = joyStyle; joy.textContent = "MOVER";
+      const fire = document.createElement("div");
+      fire.className = "arena-fire-btn"; fire.id = "fire"; fire.textContent = "FUEGO";
+      fire.style.cssText = `width:${fs}px;height:${fs}px;opacity:${op};${fireStyle}`;
+      const tgt = document.createElement("div");
+      tgt.className = "arena-target arena-static"; tgt.style.width = "46px"; tgt.style.height = "46px"; tgt.style.display = "none";
+      play.appendChild(joy); play.appendChild(tgt); play.appendChild(fire); play.appendChild(msg);
+      let joyHold = false, joyPid = null, shots = 0, hits = 0, maxPtr = 0, joyMs = 0;
+      const activos = {};
+      const t0 = performance.now(), fin = t0 + DURACION;
+      let last = t0, targetVisible = false, tgtTimer = null;
+      const contar = ()=> { maxPtr = Math.max(maxPtr, Object.keys(activos).length); };
+      play.addEventListener("pointerdown", (ev)=>{ activos[ev.pointerId] = 1; contar(); }, true);
+      const quitar = (ev)=>{ delete activos[ev.pointerId]; };
+      play.addEventListener("pointerup", quitar, true);
+      play.addEventListener("pointercancel", quitar, true);
+      const colocar = ()=>{
+        const r = play.getBoundingClientRect();
+        tgt.style.left = (16 + Math.random()*Math.max(1, r.width - 32 - 64)) + "px";
+        tgt.style.top = (14 + Math.random()*Math.max(1, r.height - 64 - 96)) + "px";
+      };
+      const mostrarTgt = ()=>{ colocar(); tgt.style.display = "block"; targetVisible = true; };
+      joy.addEventListener("pointerdown", (ev)=>{ ev.preventDefault(); ev.stopPropagation(); joyHold = true; joyPid = ev.pointerId; joy.classList.add("on"); try{ joy.setPointerCapture(ev.pointerId); }catch(e){} });
+      const soltarJoy = (ev)=>{ if(ev.pointerId === joyPid || ev.type === "pointercancel"){ joyHold = false; joyPid = null; joy.classList.remove("on"); } };
+      joy.addEventListener("pointerup", soltarJoy); joy.addEventListener("pointercancel", soltarJoy);
+      fire.addEventListener("pointerdown", (ev)=>{
+        ev.preventDefault(); ev.stopPropagation();
+        shots++;
+        if(targetVisible){ hits++; tgt.style.display = "none"; targetVisible = false; clearTimeout(tgtTimer); tgtTimer = setTimeout(()=>{ if(T && performance.now() < fin) mostrarTgt(); }, 220); }
+        fire.style.transform = "scale(.9)"; setTimeout(()=>{ fire.style.transform = "scale(1)"; }, 70);
+      });
+      fire.addEventListener("pointerup", (ev)=>{ ev.stopPropagation(); });
+      mostrarTgt();
+      let raf = 0;
+      function loop(){
+        if(!T) return;
+        const now = performance.now();
+        if(now >= fin){
+          cancelAnimationFrame(raf); clearTimeout(tgtTimer);
+          play.innerHTML = "";
+          const dur = DURACION/1000;
+          const res = { fuegoTps: Math.round(shots/dur*10)/10, disparos: shots, aciertos: hits, multitouch: maxPtr >= 2, maxDedos: maxPtr, joyPct: Math.round(joyMs/Math.max(1, now - t0)*100) };
+          let aviso = "";
+          if(!res.multitouch) aviso = "Usaste un solo dedo a la vez. Para el modo de 2 dedos hay que mantener MOVER y disparar al mismo tiempo.";
+          else if(res.joyPct < 30) aviso = "Casi no mantuviste MOVER presionado. Intenta sostenerlo con un dedo mientras disparas con el otro.";
+          finFase(res, `Disparos ${res.fuegoTps}/s · ${res.disparos} en 9 s · ${maxPtr} ${maxPtr===1?"dedo":"dedos"} · mover ${res.joyPct}%`, false, aviso);
+          return;
+        }
+        const dt = Math.max(0, now - last); last = now;
+        if(joyHold) joyMs += dt;
+        timer.textContent = Math.max(0, (fin - now)/1000).toFixed(1) + " s";
+        raf = requestAnimationFrame(loop);
+      }
+      raf = requestAnimationFrame(loop);
+    });
+  }
+
   function pintar(){
     const e = S.estado;
     const d = $("#dev"); if(d) d.textContent = e ? (e.modelo||"") : "";
+    if(T && T.activo) return; // durante el entrenamiento la arena se actualiza sola
     if(S.tab==="inicio") view.innerHTML = vistaInicio();
     else if(S.tab==="apps") view.innerHTML = vistaApps();
     else if(S.tab==="booster") view.innerHTML = vistaBooster();
+    else if(S.tab==="pro") view.innerHTML = vistaPro();
     else view.innerHTML = vistaGuia();
   }
 
@@ -788,7 +1374,10 @@
   document.querySelectorAll("nav button").forEach(b=> b.addEventListener("click", ()=> MacraAcciones.setTab(b.dataset.tab)));
 
   document.addEventListener("visibilitychange", ()=>{
-    if(!document.hidden){ cargarEstado(false); cargarBg(false); cargarApps(true); }
+    if(!document.hidden){
+      cargarEstado(false); cargarBg(false);
+      if(S.tab==="pro"){ cargarPro(true); } else { cargarApps(true); }
+    }
   });
 
   // arranque

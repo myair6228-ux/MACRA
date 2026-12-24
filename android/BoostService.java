@@ -150,65 +150,19 @@ public class BoostService extends Service {
     // ------------------------------------------------------------------ ciclo
 
     private void ejecutarCiclo() {
-        int cerradas = 0;
-        boolean animOk = false;
-
-        try {
-            android.content.ContentResolver cr = getContentResolver();
-            Settings.Global.putFloat(cr, "window_animation_scale", 0.0f);
-            Settings.Global.putFloat(cr, "transition_animation_scale", 0.0f);
-            Settings.Global.putFloat(cr, "animator_duration_scale", 0.0f);
-            animOk = true;
-        } catch (Throwable ignored) { }
-
-        try {
-            ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
-            PackageManager pm = getPackageManager();
-            List<ApplicationInfo> apps = pm.getInstalledApplications(0);
-            for (int i = 0; i < apps.size(); i++) {
-                ApplicationInfo ai = apps.get(i);
-                if (ai == null || ai.packageName == null) continue;
-                if (ai.packageName.equals(getPackageName())) continue;
-                boolean sistema = (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0
-                        || (ai.flags & ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0;
-                if (sistema) continue;
-                try {
-                    am.killBackgroundProcesses(ai.packageName);
-                    cerradas++;
-                } catch (Throwable ignored) { }
-            }
-        } catch (Throwable ignored) { }
-
-        try { borrarCache(getCacheDir()); } catch (Throwable ignored) { }
-        try { borrarCache(getExternalCacheDir()); } catch (Throwable ignored) { }
+        JSONObject r = BoostUtil.boost(this);
+        int cerradas = r.optInt("appsCerradas", 0);
+        boolean animOk = r.optBoolean("animacionesOk", false);
+        long cacheMb = Math.round(r.optDouble("cacheMb", 0));
 
         try {
             NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
             String txt = "Cerró " + cerradas + " apps en 2º plano"
                     + (animOk ? " · animaciones en 0" : "")
+                    + (cacheMb > 0 ? " · caché " + cacheMb + " MB" : "")
                     + " · hace un momento";
             nm.notify(NOTIF_ID, construirNotificacion(txt));
         } catch (Throwable ignored) { }
-    }
-
-    private long borrarCache(File dir) {
-        long total = 0;
-        if (dir == null || !dir.exists()) return 0;
-        File[] hijos = dir.listFiles();
-        if (hijos == null) return 0;
-        for (int i = 0; i < hijos.length; i++) {
-            File f = hijos[i];
-            try {
-                if (f.isDirectory()) {
-                    total += borrarCache(f);
-                    f.delete();
-                } else {
-                    long t = f.length();
-                    if (f.delete()) total += t;
-                }
-            } catch (Throwable ignored) { }
-        }
-        return total;
     }
 
     // ------------------------------------------------------------------ notificacion

@@ -9,6 +9,7 @@ import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -19,7 +20,10 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.StatFs;
 import android.provider.Settings;
+import android.util.DisplayMetrics;
+import android.view.Display;
 import android.view.Window;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -39,7 +43,10 @@ import java.util.Map;
  */
 public class MainActivity extends Activity {
 
+    private static final String PREFS_PRO = "macra_pro";
     private WebView web;
+    private boolean pendientePanel = false;
+    private boolean pendienteAbrirPro = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -50,6 +57,10 @@ public class MainActivity extends Activity {
             w.setNavigationBarColor(Color.parseColor("#0b0d12"));
         } catch (Exception ignored) { }
 
+        if (getIntent() != null && "pro".equals(getIntent().getStringExtra("abrir_tab"))) {
+            pendienteAbrirPro = true;
+        }
+
         web = new WebView(this);
         web.setBackgroundColor(Color.parseColor("#0b0d12"));
         WebSettings s = web.getSettings();
@@ -58,10 +69,83 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(true);
         s.setAllowContentAccess(true);
         s.setTextZoom(100);
-        web.setWebViewClient(new WebViewClient());
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                if (pendienteAbrirPro) {
+                    pendienteAbrirPro = false;
+                    irAPestana("pro");
+                }
+            }
+        });
         web.addJavascriptInterface(new MacraBridge(), "MacraNative");
         setContentView(web);
         web.loadUrl("file:///android_asset/index.html");
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent != null && "pro".equals(intent.getStringExtra("abrir_tab"))) {
+            irAPestana("pro");
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // Si el usuario fue a conceder "Aparecer sobre otras apps", al volver ya se puede abrir el panel.
+        if (pendientePanel) {
+            pendientePanel = false;
+            if (Build.VERSION.SDK_INT >= 23 && Settings.canDrawOverlays(this)) {
+                try {
+                    Intent i = new Intent(this, PanelService.class);
+                    if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+                    PanelService.marcarActivo(this, true);
+                } catch (Throwable ignored) { }
+            }
+            if (web != null) {
+                web.post(new Runnable() {
+                    public void run() {
+                        try {
+                            web.evaluateJavascript("window.MacraAcciones&&MacraAcciones.refrescarPro&&MacraAcciones.refrescarPro()", null);
+                        } catch (Throwable ignored) { }
+                    }
+                });
+            }
+        }
+    }
+
+    private void irAPestana(final String tab) {
+        if (web == null) return;
+        web.post(new Runnable() {
+            public void run() {
+                try {
+                    web.evaluateJavascript("window.MacraAcciones&&MacraAcciones.setTab('" + tab + "')", null);
+                } catch (Throwable ignored) { }
+            }
+        });
+    }
+
+    private boolean autoPanelActivo() {
+        try {
+            return getSharedPreferences(PREFS_PRO, MODE_PRIVATE).getBoolean("autoPanel", false);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private void iniciarPanelSiAuto() {
+        try {
+            if (!autoPanelActivo()) return;
+            if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) return;
+            if (PanelService.estaActivo(this)) return;
+            Intent i = new Intent(this, PanelService.class);
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+            PanelService.marcarActivo(this, true);
+        } catch (Throwable ignored) { }
     }
 
     @Override
@@ -244,42 +328,7 @@ public class MainActivity extends Activity {
         /** BOOST: cierra apps en segundo plano, borra cache propia y apaga animaciones. */
         @JavascriptInterface
         public String boost() {
-            JSONObject o = new JSONObject();
-            try {
-                ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
-                long[] antes = memoria();
-                PackageManager pm = getPackageManager();
-                List<ApplicationInfo> apps = pm.getInstalledApplications(0);
-                int intentadas = 0;
-                int sistemaSaltadas = 0;
-                for (int i = 0; i < apps.size(); i++) {
-                    ApplicationInfo ai = apps.get(i);
-                    if (ai.packageName.equals(getPackageName())) continue;
-                    boolean sistema = (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0
-                            || (ai.flags & ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0;
-                    if (sistema) { sistemaSaltadas++; continue; }
-                    try {
-                        am.killBackgroundProcesses(ai.packageName);
-                        intentadas++;
-                    } catch (Throwable ignored) { }
-                }
-                boolean anim = ponerAnimaciones(0.0f);
-                long cache = borrarCache();
-                try { Thread.sleep(450); } catch (Exception ignored) { }
-                long[] desp = memoria();
-                o.put("liberadoMb", Math.max(0, Math.round((desp[1] - antes[1]) / 1048576.0)));
-                o.put("ramAntesPct", antes[0] > 0 ? Math.round(100.0 * (antes[0] - antes[1]) / antes[0]) : 0);
-                o.put("ramDespuesPct", desp[0] > 0 ? Math.round(100.0 * (desp[0] - desp[1]) / desp[0]) : 0);
-                o.put("ramLibreMb", Math.round(desp[1] / 1048576.0));
-                o.put("appsCerradas", intentadas);
-                o.put("appsSistema", sistemaSaltadas);
-                o.put("animacionesOk", anim);
-                o.put("cacheMb", Math.round(cache / 1048576.0 * 10) / 10.0);
-                o.put("escrituraOk", anim || puedeEscribirAjustes());
-            } catch (Throwable e) {
-                try { o.put("error", String.valueOf(e.getMessage())); } catch (Exception ignored) { }
-            }
-            return o.toString();
+            return BoostUtil.boost(MainActivity.this).toString();
         }
 
         @JavascriptInterface
@@ -337,6 +386,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(new Runnable() {
                     public void run() {
                         try { startActivity(li); } catch (Exception ignored) { }
+                        try { iniciarPanelSiAuto(); } catch (Throwable ignored) { }
                     }
                 });
             } catch (Throwable ignored) { }
@@ -561,6 +611,160 @@ public class MainActivity extends Activity {
                     }
                 });
             } catch (Throwable ignored) { }
+        }
+
+        // ------------------------------------------------------------------
+        // MACRA Pro (entrenamiento tactil, sensibilidad y boton de disparo)
+        // ------------------------------------------------------------------
+
+        @JavascriptInterface
+        public String estadoPro() {
+            JSONObject o = new JSONObject();
+            try {
+                DisplayMetrics dm = getResources().getDisplayMetrics();
+                WindowManager wmgr = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
+                Display disp = Build.VERSION.SDK_INT >= 30 ? getDisplay() : wmgr.getDefaultDisplay();
+                float refresh = 60f;
+                try { refresh = disp.getRefreshRate(); } catch (Throwable ignored) { }
+                o.put("modelo", Build.MANUFACTURER + " " + Build.MODEL);
+                o.put("android", Build.VERSION.RELEASE);
+                o.put("sdk", Build.VERSION.SDK_INT);
+                o.put("anchoPx", dm.widthPixels);
+                o.put("altoPx", dm.heightPixels);
+                o.put("densidad", dm.density);
+                o.put("dpAncho", Math.round(dm.widthPixels / dm.density));
+                o.put("dpAlto", Math.round(dm.heightPixels / dm.density));
+                o.put("refrescoHz", Math.round(refresh * 10) / 10.0);
+                o.put("overlayPermiso", Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(MainActivity.this));
+                o.put("panelActivo", PanelService.estaActivo(MainActivity.this));
+                o.put("autoPanel", autoPanelActivo());
+                try {
+                    o.put("estado", BoostUtil.estado(MainActivity.this));
+                } catch (Throwable ignored) { }
+            } catch (Throwable e) {
+                try { o.put("error", String.valueOf(e.getMessage())); } catch (Exception ignored) { }
+            }
+            return o.toString();
+        }
+
+        @JavascriptInterface
+        public String sesionesPro() {
+            try {
+                return getSharedPreferences(PREFS_PRO, MODE_PRIVATE).getString("sesiones", "[]");
+            } catch (Throwable t) { return "[]"; }
+        }
+
+        @JavascriptInterface
+        public String guardarSesionPro(String jsonSesion) {
+            JSONArray arr = new JSONArray();
+            try {
+                SharedPreferences sp = getSharedPreferences(PREFS_PRO, MODE_PRIVATE);
+                try { arr = new JSONArray(sp.getString("sesiones", "[]")); } catch (Throwable ignored) { arr = new JSONArray(); }
+                try { arr.put(new JSONObject(jsonSesion)); } catch (Throwable ignored) { }
+                while (arr.length() > 30) {
+                    JSONArray nuevo = new JSONArray();
+                    for (int i = 1; i < arr.length(); i++) { try { nuevo.put(arr.get(i)); } catch (Throwable ignored) { } }
+                    arr = nuevo;
+                }
+                sp.edit().putString("sesiones", arr.toString()).apply();
+            } catch (Throwable ignored) { }
+            return arr.toString();
+        }
+
+        @JavascriptInterface
+        public String limpiarSesionesPro() {
+            try {
+                getSharedPreferences(PREFS_PRO, MODE_PRIVATE).edit().putString("sesiones", "[]").apply();
+            } catch (Throwable ignored) { }
+            return "[]";
+        }
+
+        @JavascriptInterface
+        public String cargarCfgPro() {
+            try {
+                return getSharedPreferences(PREFS_PRO, MODE_PRIVATE).getString("cfg", "{}");
+            } catch (Throwable t) { return "{}"; }
+        }
+
+        @JavascriptInterface
+        public void guardarCfgPro(String json) {
+            try {
+                getSharedPreferences(PREFS_PRO, MODE_PRIVATE).edit().putString("cfg", json).apply();
+            } catch (Throwable ignored) { }
+        }
+
+        // ------------------------------------------------------------------
+        // Panel flotante (PanelService)
+        // ------------------------------------------------------------------
+
+        @JavascriptInterface
+        public String estadoPanel() {
+            JSONObject o = new JSONObject();
+            try {
+                o.put("overlayPermiso", Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(MainActivity.this));
+                o.put("activo", PanelService.estaActivo(MainActivity.this));
+                o.put("autoPanel", autoPanelActivo());
+                o.put("hud", PanelService.hudPreferido(MainActivity.this));
+            } catch (Throwable e) {
+                try { o.put("error", String.valueOf(e.getMessage())); } catch (Exception ignored) { }
+            }
+            return o.toString();
+        }
+
+        @JavascriptInterface
+        public String iniciarPanel() {
+            JSONObject o = new JSONObject();
+            try {
+                if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(MainActivity.this)) {
+                    pendientePanel = true;
+                    o.put("ok", false);
+                    o.put("necesitaPermiso", true);
+                    final Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:" + getPackageName()));
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            try { startActivity(i); } catch (Throwable t) {
+                                try {
+                                    startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION));
+                                } catch (Throwable ignored) { }
+                            }
+                        }
+                    });
+                    return o.toString();
+                }
+                Intent i = new Intent(MainActivity.this, PanelService.class);
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+                PanelService.marcarActivo(MainActivity.this, true);
+                o.put("ok", true);
+                o.put("activo", true);
+                o.put("overlayPermiso", true);
+            } catch (Throwable e) {
+                try { o.put("ok", false); o.put("error", String.valueOf(e.getMessage())); } catch (Exception ignored) { }
+            }
+            return o.toString();
+        }
+
+        @JavascriptInterface
+        public String detenerPanel() {
+            JSONObject o = new JSONObject();
+            try {
+                try { stopService(new Intent(MainActivity.this, PanelService.class)); } catch (Throwable ignored) { }
+                PanelService.marcarActivo(MainActivity.this, false);
+                o.put("ok", true);
+                o.put("activo", false);
+            } catch (Throwable e) {
+                try { o.put("ok", false); o.put("error", String.valueOf(e.getMessage())); } catch (Exception ignored) { }
+            }
+            return o.toString();
+        }
+
+        @JavascriptInterface
+        public String setAutoPanel(boolean activo) {
+            try {
+                getSharedPreferences(PREFS_PRO, MODE_PRIVATE).edit().putBoolean("autoPanel", activo).apply();
+            } catch (Throwable ignored) { }
+            return estadoPanel();
         }
     }
 }

@@ -20,7 +20,13 @@ MACRA es una app (Android) + programa de escritorio (Windows) para **limpiar app
   - **⚡ BOOST AHORA**: pide a Android cerrar apps de usuario en segundo plano (hasta 97 apps revisadas), limpia la caché de MACRA y **apaga las animaciones del sistema** (`window/transition/animator scale = 0`).
   - **Cerrar** apps usadas en las últimas horas que ya no tienes abiertas.
   - **Restaurar animaciones** a 1.0 cuando quieras.
-  - Resultado del boost: RAM liberada, apps revisadas, estado de animaciones.
+  - Resultado del boost: RAM liberada, apps revisadas, estado de animaciones. El mismo boost (con tiempo medido y caché limpiada) lo comparten el botón de la app, el **Panel flotante** y el **Vigilante**.
+- **🎯 Pro (nuevo en v1.5.0): sensibilidad y botón de disparo para juegos.**
+  - **Entrenamiento táctil (3 rondas):** mide tu reacción y precisión tocando 6 blancos, el seguimiento de un blanco móvil (y la frecuencia de muestra táctil del cel) y el disparo con 2 dedos. Al completarlo se guarda una sesión; con **1–2 sesiones** el perfil se afina para tu pantalla, refresco y muestra táctil.
+  - **Sensibilidad recomendada por juego:** Free Fire / Max (“Lobo”), PUBG/BGMI (“BR”), COD Mobile y “Otro juego”, con valores de partida (0–100) ya ajustados según tu precisión, seguimiento y multitouch. Son ajustes para copiar en el juego; MACRA no cambia los ajustes del juego.
+  - **Botón de disparo:** tamaño, opacidad, lado (diestro/zurdo) y modo de 2/3/4 dedos, con vista previa y práctica de disparo usando ese botón.
+  - **Panel flotante estilo Game Assistant (OPPO Reno):** burbuja **⚡** arrastrable sobre el juego que abre un panel con RAM, batería/temperatura, **BOOST**, acceso a Pro y **punto de mira opcional (HUD no tocable)**. Pide el permiso “Aparecer sobre otras apps”; opcionalmente se enciende solo al usar “Boost + Jugar”.
+  - **Real y límites:** no es aimbot ni hack: Android no permite que otra app lea tus toques dentro de un juego ni que meta disparos; el entrenamiento mide tu toque en MACRA y de ahí salen las recomendaciones. No usa accesibilidad, root ni mods.
 - **🎮 Guía:** qué sí funciona para FPS, ping y calor; advertencias sobre mods/GFX/boosters de TikTok.
 
 ### 🖥️ MACRA PC (Windows, `.exe`)
