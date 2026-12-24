@@ -1,0 +1,175 @@
+package com.macra.mobile;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Calculo de la "sensibilidad perfecta" (escala 0-200%, minimo 20%, SIN Francotirador ni
+ * Mira libre/camara): replica exactamente las formulas de calcularPerfil()/sensPerfecta() de
+ * la pestana Pro (index.html) para poder mostrar los valores en la ventana flotante sin abrir
+ * la app (abrir la app saca del juego y lo pausa).
+ */
+public final class SensiCalc {
+
+    public static final String[] ORDEN = {"freefire", "pubg", "cod", "generico"};
+    public static final String[] CORTOS = {"Free Fire", "PUBG", "COD", "Otro"};
+
+    private SensiCalc() { }
+
+    public static String clave(int i) {
+        return ORDEN[Math.max(0, Math.min(ORDEN.length - 1, i))];
+    }
+
+    public static String nombreJuego(String k) {
+        if ("pubg".equals(k)) return "PUBG / BGMI (BR)";
+        if ("cod".equals(k)) return "Call of Duty Mobile";
+        if ("generico".equals(k)) return "Otro juego";
+        return "Free Fire / Max (Lobo)";
+    }
+
+    /** Solo las miras de disparo: sin Francotirador ni Mira libre/camara. */
+    public static String[][] camposBase(String k) {
+        if ("pubg".equals(k)) return new String[][]{
+                {"Punto rojo", "190"}, {"Mira 2x", "170"}, {"Mira 3x", "150"}, {"Mira 4x", "130"}, {"Mira 6x", "100"}};
+        if ("cod".equals(k)) return new String[][]{
+                {"Estándar", "190"}, {"Punto rojo", "180"}, {"Mira 2x", "160"}, {"Mira 3x", "150"}, {"Mira 4x", "130"}};
+        if ("generico".equals(k)) return new String[][]{
+                {"General", "190"}, {"Mira", "170"}, {"Mira 2x", "150"}};
+        return new String[][]{
+                {"General", "190"}, {"Punto rojo", "185"}, {"Mira 2x", "160"}, {"Mira 4x", "130"}};
+    }
+
+    private static double clamp(double v, double a, double b) {
+        return Math.max(a, Math.min(b, v));
+    }
+
+    private static double promedio(List<JSONObject> ult, String k) {
+        double s = 0;
+        int n = 0;
+        for (JSONObject o : ult) {
+            double v = o.optDouble(k, 0);
+            if (!Double.isNaN(v) && !Double.isInfinite(v) && v > 0) {
+                s += v;
+                n++;
+            }
+        }
+        return n > 0 ? s / n : 0;
+    }
+
+    /** Mismo perfil que calcularPerfil() del HTML. */
+    public static JSONObject perfil(JSONArray sesiones, JSONObject cfg) {
+        List<JSONObject> todas = new ArrayList<JSONObject>();
+        if (sesiones != null) {
+            for (int i = 0; i < sesiones.length(); i++) {
+                JSONObject s = sesiones.optJSONObject(i);
+                if (s == null) continue;
+                if (s.optDouble("reaccionMs", 0) != 0 && s.optDouble("trackingPx", 0) != 0) todas.add(s);
+            }
+        }
+        int n = todas.size();
+        List<JSONObject> ult = new ArrayList<JSONObject>();
+        for (int i = Math.max(0, n - 3); i < n; i++) ult.add(todas.get(i));
+
+        String juego = cfg != null ? cfg.optString("juego", "freefire") : "freefire";
+        String dedos = cfg != null ? cfg.optString("dedos", "2") : "2";
+        int tamCfg = cfg != null ? cfg.optInt("tamano", 52) : 52;
+        if (tamCfg <= 0) tamCfg = 52;
+        JSONObject out = new JSONObject();
+        try {
+            out.put("n", n);
+            out.put("juego", juego);
+            if (n == 0) {
+                out.put("confianza", "Sin medir");
+                out.put("ajuste", 0);
+                out.put("tamano", tamCfg);
+                out.put("multitouch", false);
+                JSONArray notas = new JSONArray();
+                notas.put("Aún no hay sesiones: estos valores son la base para tu pantalla. Haz el entrenamiento 1 o 2 veces y se ajustan a tu toque.");
+                out.put("notas", notas);
+                return out;
+            }
+            String conf = n == 1 ? "Inicial (1 sesión)"
+                    : (n < 4 ? "Afinado (" + n + " sesiones)" : "Estable (" + n + " sesiones)");
+            double reac = promedio(ult, "reaccionMs");
+            double prec = promedio(ult, "precisionPx");
+            double track = promedio(ult, "trackingPx");
+            double hz = promedio(ult, "muestraHz");
+            double tps = promedio(ult, "fuegoTps");
+            int cMulti = 0;
+            for (JSONObject s : ult) if (s.optBoolean("multitouch", false)) cMulti++;
+            boolean multi = cMulti >= (int) Math.ceil(ult.size() / 2.0);
+            int ajuste = 0;
+            JSONArray notas = new JSONArray();
+            if (prec > 26) {
+                ajuste -= 10;
+                notas.put("Tu toque se desvía bastante del centro: bajé la sensibilidad para que no te pases de largo.");
+            } else if (prec > 18) {
+                ajuste -= 5;
+                notas.put("Precisión mejorable: sensibilidad un poco más baja.");
+            } else if (prec < 10) {
+                ajuste += 4;
+                notas.put("Muy buena precisión: puedes subir un poco la sensibilidad.");
+            }
+            if (track > 60) {
+                ajuste -= 8;
+                notas.put("Te cuesta seguir el blanco: sensibilidad más baja para controlar mejor el arrastre.");
+            } else if (track > 40) {
+                ajuste -= 4;
+                notas.put("Seguimiento regular: sensibilidad moderada.");
+            } else if (track < 24) {
+                ajuste += 4;
+                notas.put("Sigues muy bien el blanco: aguanta algo más de sensibilidad.");
+            }
+            if (reac > 480) {
+                ajuste -= 4;
+                notas.put("Reacción lenta (>480 ms): botón de disparo más grande y mira con más margen.");
+            }
+            if (hz > 0 && hz < 80) {
+                ajuste -= 5;
+                notas.put("La muestra táctil medida es baja (" + Math.round(hz) + " Hz): sensibilidad un poco más baja para evitar saltos.");
+            }
+            if (multi && tps >= 5) ajuste += 2;
+            ajuste = (int) Math.round(clamp(ajuste, -18, 10));
+            int tamano = tamCfg;
+            if (n >= 2) {
+                if (reac > 480) tamano += 5;
+                if (prec > 26) tamano += 4;
+                if (multi && tps >= 6) tamano -= 3;
+            }
+            if ("3".equals(dedos) || "4".equals(dedos)) tamano -= 3;
+            tamano = (int) Math.round(clamp(tamano, 42, 68));
+            out.put("confianza", conf);
+            out.put("ajuste", ajuste);
+            out.put("tamano", tamano);
+            out.put("reaccionMs", Math.round(reac));
+            out.put("precisionPx", Math.round(prec * 10.0) / 10.0);
+            out.put("trackingPx", Math.round(track * 10.0) / 10.0);
+            out.put("muestraHz", Math.round(hz));
+            out.put("fuegoTps", Math.round(tps * 10.0) / 10.0);
+            out.put("multitouch", multi);
+            out.put("notas", notas);
+        } catch (Throwable ignored) { }
+        return out;
+    }
+
+    /** Filas {nombre, base, valor, delta} para el juego elegido (0-200%, clamp 20-200). */
+    public static String[][] valores(JSONObject perfil, String juego) {
+        String[][] base = camposBase(juego);
+        int ajuste = perfil != null ? perfil.optInt("ajuste", 0) : 0;
+        String[][] out = new String[base.length][4];
+        for (int i = 0; i < base.length; i++) {
+            int b = 100;
+            try { b = Integer.parseInt(base[i][1]); } catch (Throwable ignored) { }
+            int v = (int) Math.round(clamp(b * (1 + ajuste / 100.0), 20, 200));
+            String delta = v == b ? "base" : (v > b ? "+" + (v - b) + " (subir)" : (v - b) + " (bajar)");
+            out[i][0] = base[i][0];
+            out[i][1] = String.valueOf(b);
+            out[i][2] = String.valueOf(v);
+            out[i][3] = delta;
+        }
+        return out;
+    }
+}

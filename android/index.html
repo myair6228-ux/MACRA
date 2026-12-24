@@ -622,7 +622,7 @@
           if(!r.ok){ toast("No se pudo encender el panel lateral: " + (r.error||"revisa el permiso")); return; }
         }
         if(S.pro && S.pro.info) S.pro.info.panelActivo = true;
-        toast("✅ Panel lateral encendido. Abre tu juego y toca la pestaña ⚡ del borde → «🎯 Entrenar EN VIVO»");
+        toast("✅ Panel lateral encendido. Abre tu juego y toca la pestaña ⚡ del borde → «🎯 Entrenar EN VIVO aquí mismo»: todo pasa en la ventana flotante, sin salir del juego");
         cargarPro(true);
       }catch(e){ toast("Error: " + e); }
     }
@@ -1042,7 +1042,7 @@
           </div>
           <button class="vig-btn ${panelOn ? "off" : ""}" onclick="MacraAcciones.panelToggle()">${panelOn ? "Apagar" : "Activar"}</button>
         </div>
-        <div class="vig-extra">Pide el permiso <b>“Aparecer sobre otras apps”</b> (Android lo muestra en Ajustes). El panel no lee tus toques dentro del juego ni inyecta disparos: solo muestra estado, boostea, abre Pro y entrena encima del juego.${overlayOk ? "" : " <span style=" + '"color:#fde68a"' + ">Falta conceder el permiso.</span>"}</div>
+        <div class="vig-extra">Pide el permiso <b>“Aparecer sobre otras apps”</b> (Android lo muestra en Ajustes). El panel no lee tus toques dentro del juego ni inyecta disparos: solo muestra estado, boostea, entrena y te muestra tu sensibilidad <b>ahí mismo en la ventana flotante</b>, sin salir del juego.${overlayOk ? "" : " <span style=" + '"color:#fde68a"' + ">Falta conceder el permiso.</span>"}</div>
       </div>
       <button class="btn ${info.autoPanel ? "green" : "ghost"}" onclick="MacraAcciones.panelAuto(${info.autoPanel ? "false" : "true"})">${info.autoPanel ? "✅ Auto-inicio al abrir juegos: ACTIVADO" : "Auto-inicio al abrir juegos: desactivado (tocar para activar)"}</button>
       <div class="fine">Opcional: cuando lanzas un juego desde <b>Booster → Boost + Jugar</b>, el panel lateral se enciende solo si lo dejas configurado.</div>
@@ -1101,20 +1101,20 @@
     </div>` : "";
 
     const cardVivo = !T ? `<div class="card">
-      <h3>🔥 Entrenamiento EN VIVO encima de tu juego</h3>
+      <h3>🔥 Entrenamiento EN VIVO dentro de la ventana flotante</h3>
       <div class="vig ${panelOn ? "on" : ""}">
         <div class="vig-top">
           <div class="vig-dot"></div>
           <div class="info">
             <div class="name">${panelOn ? "⚡ Panel lateral encendido" : "🌙 Panel lateral apagado"}</div>
-            <div class="meta">${panelOn ? "Abre tu juego y toca la pestaña ⚡ del borde → «🎯 Entrenar EN VIVO»" : "Toca el botón para encender el panel lateral"}</div>
+            <div class="meta">${panelOn ? "Abre tu juego y toca la pestaña ⚡ del borde → «🎯 Entrenar EN VIVO aquí mismo»" : "Toca el botón para encender el panel lateral"}</div>
           </div>
           <button class="vig-btn ${panelOn ? "off" : ""}" onclick="MacraAcciones.panelToggle()">${panelOn ? "Apagar" : "Activar"}</button>
         </div>
-        <div class="vig-extra">MACRA dibuja las 3 rondas <b>encima de Free Fire u otro juego</b> en una ventana transparente; mientras dura la ronda los toques los recibe MACRA (el juego de abajo no se mueve) y hay botón <b>SALIR</b>. Al terminar, la sesión se guarda en tu perfil. <b>Úsalo en la sala de entrenamiento o antes de entrar a partida, no en partida activa.</b>${overlayOk ? "" : " <span style=" + '"color:#fde68a"' + ">Falta conceder «Aparecer sobre otras apps».</span>"}</div>
+        <div class="vig-extra">Las 3 rondas se dibujan <b>dentro de la misma ventana flotante del panel</b>, encima de Free Fire u otro juego (la ventana flotante NO se cierra ni abre la app, así el juego no se pausa). Mientras dura la ronda los toques dentro de la ventanita los recibe MACRA; el botón <b>SALIR</b> está siempre arriba. Al terminar, la sesión se guarda y <b>tu sensibilidad (0–200%, sin francotirador ni cámara) aparece ahí mismo</b> en la ventana flotante. <b>Úsalo en la sala de entrenamiento o antes de entrar a partida, no en partida activa.</b>${overlayOk ? "" : " <span style=" + '"color:#fde68a"' + ">Falta conceder «Aparecer sobre otras apps».</span>"}</div>
       </div>
       <button class="btn primary big" onclick="MacraAcciones.entrenoEnVivo()">🔥 Preparar entrenamiento EN VIVO</button>
-      <div class="fine" style="margin-top:8px"><b>1)</b> Toca el botón. <b>2)</b> Abre tu juego. <b>3)</b> Toca la pestaña ⚡ del borde de la pantalla. <b>4)</b> Toca «🎯 Entrenar EN VIVO». <b>5)</b> Haz las 3 rondas y toca «Guardar perfil y cerrar». Tu sensibilidad se actualiza en la pestaña <b>Pro</b>.</div>
+      <div class="fine" style="margin-top:8px"><b>1)</b> Toca el botón. <b>2)</b> Abre tu juego. <b>3)</b> Toca la pestaña ⚡ del borde. <b>4)</b> Toca «🎯 Entrenar EN VIVO aquí mismo». <b>5)</b> Haz las 3 rondas y toca «Guardar y ver sensibilidad»: el resultado sale en la misma ventana flotante (y también queda en la pestaña <b>Pro</b>).</div>
     </div>` : "";
 
     const resumen = !T && ses.length ? `<div class="card">

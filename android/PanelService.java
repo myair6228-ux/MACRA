@@ -33,6 +33,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
@@ -64,6 +65,7 @@ public class PanelService extends Service {
     private Handler h;
     private View pestana;
     private EntrenoOverlay entreno;
+    private String juegoSensi = null;
     private LinearLayout panel;
     private View hud;
     private WindowManager.LayoutParams lpPestana;
@@ -152,7 +154,13 @@ public class PanelService extends Service {
             lpPestana.x = ladoDerecha ? Math.max(0, s[0] - w) : 0;
             lpPestana.y = Math.max(dp(44), Math.min(Math.max(dp(44), s[1] - hh - dp(28)), lpPestana.y));
             wm.updateViewLayout(pestana, lpPestana);
-            if (panelAbierto) quitarPanel();
+            if (panelAbierto) {
+                if (entreno != null) {
+                    try { entreno.cerrarSilencioso(); } catch (Throwable ignored) { }
+                    entreno = null;
+                }
+                quitarPanel();
+            }
         } catch (Throwable ignored) { }
     }
 
@@ -383,6 +391,10 @@ public class PanelService extends Service {
     }
 
     private void quitarPanel() {
+        if (entreno != null) {
+            try { entreno.cerrarSilencioso(); } catch (Throwable ignored) { }
+            entreno = null;
+        }
         final View p = panel;
         panel = null;
         txtStats = null;
@@ -525,7 +537,7 @@ public class PanelService extends Service {
         cab.addView(texto("GAME ASSISTANT", 9, 0xFF7FE9FF, true));
         caja.addView(cab, ancho(0));
 
-        TextView sub = texto("Pestaña pegada al borde: arrástrala y tócala para abrir/cerrar · entrena ENCIMA de tu juego sin hack", 9.5f, 0xFF8FB4EA, false);
+        TextView sub = texto("Pestaña pegada al borde: arrástrala y tócala para abrir/cerrar · entrena y mira tu sensibilidad aquí mismo, sin salir del juego", 9.5f, 0xFF8FB4EA, false);
         caja.addView(sub, ancho(3));
 
         txtStats = texto("Leyendo estado del teléfono…", 13, 0xFFEAF4FF, true);
@@ -540,15 +552,15 @@ public class PanelService extends Service {
         });
         caja.addView(btnBoost, ancho(8));
 
-        TextView btnPro = boton("🎯 Sensibilidad y botón de disparo", 0xFF122056, 0xFF0B1740, 0xFFFFFFFF, 0xFF23418F, new View.OnClickListener() {
+        TextView btnPro = boton("🎚️ Ver mi sensibilidad (0–200%)", 0xFF122056, 0xFF0B1740, 0xFFFFFFFF, 0xFF23418F, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                abrirPro();
+                mostrarSensi(null);
             }
         });
         caja.addView(btnPro, ancho(6));
 
-        TextView btnEntreno = boton("🎯 Entrenar EN VIVO (encima del juego)", 0xFF123D2E, 0xFF0B2A20, 0xFFB8FFD9, 0xFF1F8F63, new View.OnClickListener() {
+        TextView btnEntreno = boton("🎯 Entrenar EN VIVO aquí mismo", 0xFF123D2E, 0xFF0B2A20, 0xFFB8FFD9, 0xFF1F8F63, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 iniciarEntreno();
@@ -614,33 +626,148 @@ public class PanelService extends Service {
         actualizarStats();
     }
 
-    private void iniciarEntreno() {
-        quitarPanel();
-        if (entreno != null) return;
-        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
-            Toast.makeText(this, "Falta el permiso «Aparecer sobre otras apps» para entrenar encima del juego", Toast.LENGTH_LONG).show();
+    /** Crea o reutiliza la MISMA ventana flotante del panel y mete dentro el entrenamiento o
+     *  la sensibilidad. La ventana nunca se vuelve pantalla completa ni abre la app: el juego
+     *  sigue debajo y no se pausa. */
+    private void mostrarVentanaContenido(View contenido) {
+        if (wm == null) return;
+        boolean nueva = panel == null;
+        if (nueva) {
+            LinearLayout caja = new LinearLayout(this);
+            caja.setOrientation(LinearLayout.VERTICAL);
+            caja.setElevation(dp(12));
+            caja.setBackground(fondo(0xF212235A, 0xF2060E2A, 0xCC2FD8FF, 22));
+            panel = caja;
+        }
+        panel.removeAllViews();
+        panel.setPadding(dp(8), dp(8), dp(8), dp(8));
+        panel.setTranslationX(0f);
+        txtStats = null;
+        txtRes = null;
+        btnBoost = null;
+        btnHud = null;
+        panel.addView(contenido, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
+        int[] pant = pantalla();
+        int ancho = Math.min(dp(360), Math.max(dp(220), pant[0] - dp(36)));
+        int alto = Math.min(dp(540), Math.max(dp(340), pant[1] - dp(72)));
+        if (lpPanel == null) lpPanel = new WindowManager.LayoutParams();
+        lpPanel.width = ancho;
+        lpPanel.height = alto;
+        lpPanel.type = Build.VERSION.SDK_INT >= 26
+                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                : WindowManager.LayoutParams.TYPE_PHONE;
+        lpPanel.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+        lpPanel.format = PixelFormat.TRANSLUCENT;
+        lpPanel.gravity = Gravity.TOP | (ladoDerecha ? Gravity.END : Gravity.START);
+        lpPanel.x = 0;
+        lpPanel.y = Math.max(dp(28), (pant[1] - alto) / 2);
+        try {
+            if (nueva) wm.addView(panel, lpPanel);
+            else wm.updateViewLayout(panel, lpPanel);
+        } catch (Throwable t) {
+            if (nueva) panel = null;
+            Toast.makeText(this, "No se pudo abrir la ventana flotante: " + t.getMessage(), Toast.LENGTH_LONG).show();
             return;
         }
-        if (pestana != null) pestana.setVisibility(View.GONE);
-        entreno = new EntrenoOverlay(this, wm, new EntrenoOverlay.Listener() {
+        panelAbierto = true;
+    }
+
+    private void iniciarEntreno() {
+        if (entreno != null) return;
+        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "Falta el permiso «Aparecer sobre otras apps» para entrenar en la ventana flotante", Toast.LENGTH_LONG).show();
+            return;
+        }
+        entreno = new EntrenoOverlay(this, new EntrenoOverlay.Listener() {
             @Override
-            public void alCerrarEntreno(String resumen, boolean guardada) {
-                entreno = null;
-                if (vivo && pestana != null) pestana.setVisibility(View.VISIBLE);
-                if (resumen != null) {
-                    try {
-                        Toast.makeText(PanelService.this, (guardada ? "✅ Perfil guardado · " : "") + resumen, Toast.LENGTH_LONG).show();
-                    } catch (Throwable ignored) { }
-                }
+            public void alCerrarEntreno(final String resumen, final boolean guardada) {
+                if (h == null) return;
+                // Se difiere al siguiente ciclo para no quitar la vista en medio de su propio toque.
+                h.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        entreno = null;
+                        if (!vivo) return;
+                        if (guardada) {
+                            try {
+                                Toast.makeText(PanelService.this, "✅ Perfil guardado · " + resumen, Toast.LENGTH_LONG).show();
+                            } catch (Throwable ignored) { }
+                            mostrarSensi(null);
+                        } else {
+                            mostrarPanel();
+                        }
+                    }
+                });
             }
         });
         try {
-            entreno.mostrar();
+            View v = entreno.crearVista();
+            mostrarVentanaContenido(v);
         } catch (Throwable t) {
             entreno = null;
-            if (pestana != null) pestana.setVisibility(View.VISIBLE);
-            Toast.makeText(this, "No se pudo iniciar el entrenamiento sobre el juego: " + t.getMessage(), Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "No se pudo iniciar el entrenamiento en la ventana: " + t.getMessage(), Toast.LENGTH_LONG).show();
+            mostrarPanel();
         }
+    }
+
+    /** Muestra la sensibilidad perfecta (0-200%, sin Franco ni Mira libre/camara) en la
+     *  ventana flotante, sin abrir la app ni salir del juego. */
+    private void mostrarSensi(String juegoInicial) {
+        if (wm == null) return;
+        String juego = juegoInicial != null ? juegoInicial : juegoSensi;
+        if (juego == null) {
+            try {
+                JSONObject cfg = new JSONObject(getSharedPreferences("macra_pro", MODE_PRIVATE).getString("cfg", "{}"));
+                juego = cfg.optString("juego", "freefire");
+            } catch (Throwable t) {
+                juego = "freefire";
+            }
+        }
+        boolean valido = false;
+        for (String k : SensiCalc.ORDEN) {
+            if (k.equals(juego)) { valido = true; break; }
+        }
+        if (!valido) juego = "freefire";
+        juegoSensi = juego;
+        SensiVista sv = new SensiVista(this, juego, new SensiVista.Listener() {
+            @Override
+            public void alElegirJuego(String clave) {
+                juegoSensi = clave;
+                guardarJuegoCfg(clave);
+            }
+
+            @Override
+            public void alVolver() {
+                mostrarPanel();
+            }
+
+            @Override
+            public void alOcultar() {
+                quitarPanel();
+            }
+        });
+        try {
+            if (entreno != null) {
+                entreno.cerrarSilencioso();
+                entreno = null;
+            }
+            mostrarVentanaContenido(sv);
+        } catch (Throwable t) {
+            Toast.makeText(this, "No se pudo mostrar la sensibilidad en la ventana: " + t.getMessage(), Toast.LENGTH_LONG).show();
+            mostrarPanel();
+        }
+    }
+
+    /** Guarda el juego elegido en la misma config que usa la pestana Pro (macra_pro.cfg). */
+    private void guardarJuegoCfg(String clave) {
+        try {
+            SharedPreferences sp = getSharedPreferences("macra_pro", MODE_PRIVATE);
+            JSONObject c;
+            try { c = new JSONObject(sp.getString("cfg", "{}")); } catch (Throwable t) { c = new JSONObject(); }
+            c.put("juego", clave);
+            sp.edit().putString("cfg", c.toString()).apply();
+        } catch (Throwable ignored) { }
     }
 
     private void lanzarBoost() {

@@ -6,18 +6,14 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
-import android.graphics.PixelFormat;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.WindowManager;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -28,60 +24,45 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Entrenamiento Pro dibujado ENCIMA del juego (ventana overlay transparente).
+ * Entrenamiento Pro EN VIVO dentro de la ventana flotante (panel lateral).
  *
- * El juego se sigue viendo abajo; mientras entrenas, los toques los recibe esta ventana
- * (MACRA mide tu reaccion, precision, seguimiento, Hz tactil y disparo multitouch con el
- * tamano/lado configurados). No lee los toques del juego ni inyecta disparos: el juego que
- * esta debajo simplemente no recibe toques mientras el entrenamiento esta encima.
- * Al terminar las 3 rondas guarda la sesion en macra_pro (mismo perfil que la pestana Pro)
- * y se cierra; el boton SALIR lo cierra en cualquier momento sin guardar.
+ * Ya NO abre una ventana a pantalla completa ni cierra el panel: la vista se incrusta en la
+ * misma ventana flotante que esta encima del juego, asi el juego sigue abajo (no se sale del
+ * juego ni se abre la app de MACRA). Mientras dura la ronda, los toques dentro de la ventana
+ * los recibe MACRA (mide reaccion, precision, seguimiento, Hz tactil y disparo multitouch con
+ * el tamano/lado configurados). No lee los toques del juego ni inyecta disparos.
+ * Al terminar las 3 rondas guarda la sesion en macra_pro (mismo perfil que la pestana Pro) y
+ * avisa al listener para mostrar la sensibilidad en la misma ventana flotante.
+ * El boton SALIR vuelve al panel en cualquier momento sin guardar.
  */
 public class EntrenoOverlay {
 
     public interface Listener {
-        /** resumen == null si se cerro con SALIR antes de terminar. */
+        /** resumen == null si se salio con SALIR antes de terminar. */
         void alCerrarEntreno(String resumen, boolean guardada);
     }
 
     private final Context ctx;
-    private final WindowManager wm;
     private final Listener listener;
     private Lienzo vista;
     private boolean cerrado = false;
 
-    public EntrenoOverlay(Context ctx, WindowManager wm, Listener listener) {
+    public EntrenoOverlay(Context ctx, Listener listener) {
         this.ctx = ctx;
-        this.wm = wm;
         this.listener = listener;
     }
 
-    public void mostrar() {
+    /** Crea la vista compacta para incrustarla en la ventana flotante del panel. */
+    public View crearVista() {
         vista = new Lienzo(ctx);
-        int tipo = Build.VERSION.SDK_INT >= 26
-                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                : WindowManager.LayoutParams.TYPE_PHONE;
-        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT,
-                tipo,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
-                        | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
-                PixelFormat.TRANSLUCENT);
-        lp.gravity = Gravity.TOP | Gravity.START;
-        lp.x = 0;
-        lp.y = 0;
-        wm.addView(vista, lp);
+        return vista;
     }
 
-    /** Cierra la ventana sin avisar al listener (apagado del panel). */
+    /** Detiene el entrenamiento sin avisar al listener (apagado del panel, giro de pantalla). */
     public void cerrarSilencioso() {
         cerrado = true;
         if (vista != null) {
             try { vista.detener(); } catch (Throwable ignored) { }
-            try { wm.removeView(vista); } catch (Throwable ignored) { }
             vista = null;
         }
     }
@@ -91,13 +72,12 @@ public class EntrenoOverlay {
         cerrado = true;
         if (vista != null) {
             try { vista.detener(); } catch (Throwable ignored) { }
-            try { wm.removeView(vista); } catch (Throwable ignored) { }
             vista = null;
         }
         if (listener != null) listener.alCerrarEntreno(resumen, guardada);
     }
 
-    // ================================================================ vista
+    // ================================================================ vista compacta
 
     private class Lienzo extends View {
 
@@ -238,16 +218,20 @@ public class EntrenoOverlay {
             return v * den;
         }
 
+        /** Recorrido del blanco movil dentro de la ventana (sin salirse ni tapar la barra). */
         private float trackX(long now) {
             float w = getWidth();
             double tt = (now - tTrack0) / 1000.0;
-            return w / 2f + (w / 2f - dp(46)) * 0.86f * (float) Math.sin(tt * 1.6);
+            float amp = Math.max(dp(20), (w / 2f - dp(46)) * 0.86f);
+            return w / 2f + amp * (float) Math.sin(tt * 1.6);
         }
 
         private float trackY(long now) {
             float hgt = getHeight();
+            float top = dp(98), bot = Math.max(top + dp(80), hgt - dp(38));
             double tt = (now - tTrack0) / 1000.0;
-            return hgt / 2f + (hgt / 2f - dp(40)) * 0.80f * (float) Math.sin(tt * 2.25 + 0.8);
+            float amp = Math.max(dp(16), ((bot - top) / 2f - dp(30)) * 0.9f);
+            return (top + bot) / 2f + amp * (float) Math.sin(tt * 2.25 + 0.8);
         }
 
         private float[] centroFuego(float w, float hgt) {
@@ -264,58 +248,132 @@ public class EntrenoOverlay {
         }
 
         private void textos(Canvas c, String s, float x, float y, float sp, int color, boolean negrita) {
+            pt.setTextAlign(Paint.Align.CENTER);
             pt.setTypeface(negrita ? bold : Typeface.DEFAULT);
             pt.setTextSize(sp * den);
             pt.setColor(color);
             c.drawText(s, x, y, pt);
         }
 
+        /** Texto centrado con ajuste de linea; devuelve la Y de la siguiente linea libre. */
+        private float parrafo(Canvas c, String s, float cx, float y, float maxW, float sp, int color, boolean negrita, float lineH) {
+            if (s == null) return y;
+            pt.setTextAlign(Paint.Align.CENTER);
+            pt.setTypeface(negrita ? bold : Typeface.DEFAULT);
+            pt.setTextSize(sp * den);
+            pt.setColor(color);
+            String[] palabras = s.split(" ");
+            StringBuilder linea = new StringBuilder();
+            float curY = y;
+            for (String pal : palabras) {
+                if (pal.length() == 0) continue;
+                String prueba = linea.length() == 0 ? pal : linea + " " + pal;
+                if (pt.measureText(prueba) > maxW && linea.length() > 0) {
+                    c.drawText(linea.toString(), cx, curY, pt);
+                    curY += lineH;
+                    linea.setLength(0);
+                    linea.append(pal);
+                } else {
+                    linea.setLength(0);
+                    linea.append(prueba);
+                }
+            }
+            if (linea.length() > 0) {
+                c.drawText(linea.toString(), cx, curY, pt);
+                curY += lineH;
+            }
+            return curY;
+        }
+
+        /** Igual que parrafo pero anclado por abajo: la ultima linea queda en bottomY.
+         *  Devuelve la Y libre (con un renglon de espacio) arriba del bloque. */
+        private float parrafoAbajo(Canvas c, String s, float cx, float bottomY, float maxW, float sp, int color, boolean negrita, float lineH) {
+            if (s == null || s.length() == 0) return bottomY - lineH;
+            pt.setTextAlign(Paint.Align.CENTER);
+            pt.setTypeface(negrita ? bold : Typeface.DEFAULT);
+            pt.setTextSize(sp * den);
+            pt.setColor(color);
+            List<String> lines = new ArrayList<String>();
+            String[] palabras = s.split(" ");
+            StringBuilder linea = new StringBuilder();
+            for (String pal : palabras) {
+                if (pal.length() == 0) continue;
+                String prueba = linea.length() == 0 ? pal : linea + " " + pal;
+                if (pt.measureText(prueba) > maxW && linea.length() > 0) {
+                    lines.add(linea.toString());
+                    linea.setLength(0);
+                    linea.append(pal);
+                } else {
+                    linea.setLength(0);
+                    linea.append(prueba);
+                }
+            }
+            if (linea.length() > 0) lines.add(linea.toString());
+            if (lines.isEmpty()) return bottomY - lineH;
+            float startY = bottomY - (lines.size() - 1) * lineH;
+            for (int i = 0; i < lines.size(); i++) {
+                c.drawText(lines.get(i), cx, startY + i * lineH, pt);
+            }
+            return startY - lineH;
+        }
+
         private void barra(Canvas c, String s) {
             float w = getWidth();
+            float left = dp(8), right = Math.max(left + dp(80), w - dp(92));
+            float top = dp(8), bottom = dp(40);
             p.setStyle(Paint.Style.FILL);
             p.setColor(0xCC060E2A);
-            c.drawRoundRect(new RectF(dp(12), dp(10), w - dp(110), dp(54)), dp(14), dp(14), p);
+            c.drawRoundRect(new RectF(left, top, right, bottom), dp(12), dp(12), p);
             pt.setTextAlign(Paint.Align.LEFT);
             pt.setTypeface(bold);
-            pt.setTextSize(dp(13));
+            float sp = 12.5f;
+            pt.setTextSize(sp * den);
+            float avail = Math.max(dp(20), right - left - dp(16));
+            while (pt.measureText(s) > avail && sp > 9f) {
+                sp -= 0.5f;
+                pt.setTextSize(sp * den);
+            }
             pt.setColor(0xFFEAF4FF);
-            c.drawText(s, dp(22), dp(36), pt);
+            c.drawText(s, left + dp(10), (top + bottom) / 2f + dp(4.2f), pt);
             pt.setTextAlign(Paint.Align.CENTER);
         }
 
         private void dibujarSalir(Canvas c) {
             float w = getWidth();
-            rectSalir.set(w - dp(98), dp(10), w - dp(12), dp(54));
+            rectSalir.set(w - dp(84), dp(8), w - dp(8), dp(40));
             p.setStyle(Paint.Style.FILL);
             p.setColor(0xE63A1230);
-            c.drawRoundRect(rectSalir, dp(14), dp(14), p);
+            c.drawRoundRect(rectSalir, dp(12), dp(12), p);
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(dp(1.5f));
             p.setColor(0xFFFF7A9A);
-            c.drawRoundRect(rectSalir, dp(14), dp(14), p);
+            c.drawRoundRect(rectSalir, dp(12), dp(12), p);
             p.setStyle(Paint.Style.FILL);
-            textos(c, "SALIR", rectSalir.centerX(), rectSalir.centerY() + dp(4.5f), 13, 0xFFFFD5DE, true);
+            textos(c, "SALIR", rectSalir.centerX(), rectSalir.centerY() + dp(4.2f), 12, 0xFFFFD5DE, true);
         }
 
         private void dibujarBoton(Canvas c, String texto) {
             float w = getWidth(), hgt = getHeight();
-            float ancho = Math.min(dp(360), w * 0.62f);
-            float alto = dp(56);
+            float ancho = Math.min(dp(280), w - dp(24));
+            float alto = dp(48);
             float cx = w / 2f;
-            cyBoton = hgt - dp(84);
+            cyBoton = hgt - dp(36);
             rectBoton.set(cx - ancho / 2f, cyBoton - alto / 2f, cx + ancho / 2f, cyBoton + alto / 2f);
             p.setStyle(Paint.Style.FILL);
             p.setShader(new LinearGradient(rectBoton.left, rectBoton.top, rectBoton.right, rectBoton.bottom,
                     new int[]{0xFF2FD8FF, 0xFF2F6BFF, 0xFF6D5BFF}, null, Shader.TileMode.CLAMP));
-            c.drawRoundRect(rectBoton, dp(18), dp(18), p);
+            c.drawRoundRect(rectBoton, dp(16), dp(16), p);
             p.setShader(null);
-            textos(c, texto, cx, cyBoton + dp(5.5f), 16, 0xFF04102E, true);
-        }
-
-        private void fondoOscuro(Canvas c) {
-            p.setStyle(Paint.Style.FILL);
-            p.setColor(0xB3060E2A);
-            c.drawRect(0, 0, getWidth(), getHeight(), p);
+            pt.setTextAlign(Paint.Align.CENTER);
+            pt.setTypeface(bold);
+            float sp = 14.5f;
+            pt.setTextSize(sp * den);
+            while (pt.measureText(texto) > ancho - dp(16) && sp > 10f) {
+                sp -= 0.5f;
+                pt.setTextSize(sp * den);
+            }
+            pt.setColor(0xFF04102E);
+            c.drawText(texto, cx, cyBoton + dp(5f), pt);
         }
 
         @Override
@@ -323,28 +381,25 @@ public class EntrenoOverlay {
             super.onDraw(c);
             float w = getWidth(), hgt = getHeight();
             if (w <= 0 || hgt <= 0) return;
+            float cx = w / 2f;
             pt.setTextAlign(Paint.Align.CENTER);
             switch (modo) {
                 case LISTO: {
-                    fondoOscuro(c);
-                    textos(c, "ENTRENAMIENTO MACRA", w / 2f, hgt * 0.20f, 23, 0xFF7FE9FF, true);
-                    textos(c, "Ronda " + (idx + 1) + "/3 · " + nombreFase(idx), w / 2f, hgt * 0.27f, 13, 0xFFFFE08A, true);
-                    String[] l = instrucciones(idx);
-                    float y = hgt * 0.38f;
-                    for (String s : l) {
-                        textos(c, s, w / 2f, y, 14, 0xFFFFFFFF, false);
-                        y += dp(24);
-                    }
-                    textos(c, "Entrenas ENCIMA del juego: tus toques los recibe MACRA", w / 2f, hgt * 0.60f, 11, 0xFF9FC3FF, false);
-                    textos(c, "mientras dura la ronda (el juego de abajo no se mueve).", w / 2f, hgt * 0.60f + dp(18), 11, 0xFF9FC3FF, false);
-                    textos(c, "Mejor en la sala de entrenamiento, no en partida activa.", w / 2f, hgt * 0.60f + dp(40), 11, 0xFFFFC7A1, true);
+                    textos(c, "ENTRENO EN VIVO", cx, dp(68), 19, 0xFF7FE9FF, true);
+                    parrafo(c, "Ronda " + (idx + 1) + "/3 · " + nombreFase(idx), cx, dp(92), w - dp(20), 12.5f, 0xFFFFE08A, true, dp(16));
+                    parrafo(c, instruccionUnida(idx), cx, dp(126), w - dp(24), 12.5f, 0xFFFFFFFF, false, dp(18));
+                    float btnTop = hgt - dp(60);
+                    float libre = parrafoAbajo(c, "Úsalo en la sala de entrenamiento o lobby, no en partida activa.",
+                            cx, btnTop - dp(10), w - dp(24), 10.5f, 0xFFFFC7A1, true, dp(14));
+                    parrafoAbajo(c, "Los toques los recibe MACRA durante la ronda y el juego de abajo sigue ahí: no cierres el juego.",
+                            cx, libre - dp(2), w - dp(24), 10.5f, 0xFF9FC3FF, false, dp(14));
                     dibujarBoton(c, "EMPEZAR RONDA");
                     dibujarSalir(c);
                     break;
                 }
                 case AIM: {
-                    barra(c, "Ronda 1/3 · Toca el círculo rápido y al centro · " + aimHits + "/" + AIM_N
-                            + (aimFallos > 0 ? " · fallos " + aimFallos : ""));
+                    barra(c, "Ronda 1/3 · REACCIÓN");
+                    textos(c, aimHits + "/" + AIM_N + " · fallos " + aimFallos + " · toca el círculo rápido", cx, dp(60), 11.5f, 0xFFFFE08A, true);
                     if (aimActivo) {
                         float r = dp(34);
                         p.setStyle(Paint.Style.FILL);
@@ -366,7 +421,8 @@ public class EntrenoOverlay {
                 case TRACK: {
                     long now = SystemClock.uptimeMillis();
                     long resta = Math.max(0, DUR_TRACK - (now - tTrack0));
-                    barra(c, "Ronda 2/3 · Mantén el dedo pegado al círculo · " + (resta / 1000.0) + " s");
+                    barra(c, "Ronda 2/3 · SEGUIMIENTO");
+                    textos(c, "Dedo pegado al círculo · " + (resta / 1000.0) + " s", cx, dp(60), 11.5f, 0xFFFFE08A, true);
                     float tx = trackX(now), ty = trackY(now), r = dp(28);
                     p.setStyle(Paint.Style.FILL);
                     p.setColor(0x332FD8FF);
@@ -379,7 +435,7 @@ public class EntrenoOverlay {
                     c.drawCircle(tx, ty, r, p);
                     p.setStyle(Paint.Style.FILL);
                     if (!tTocando && (now - tTrack0) < 3500) {
-                        textos(c, "Pon el dedo en el círculo y síguelo sin levantarlo", getWidth() / 2f, getHeight() * 0.86f, 12, 0xFFFFE08A, true);
+                        parrafoAbajo(c, "Pon el dedo en el círculo y síguelo sin levantarlo", cx, hgt - dp(12), w - dp(20), 10.5f, 0xFFFFE08A, true, dp(14));
                     }
                     dibujarSalir(c);
                     break;
@@ -387,7 +443,8 @@ public class EntrenoOverlay {
                 case FIRE: {
                     long now = SystemClock.uptimeMillis();
                     long resta = Math.max(0, DUR_FIRE - (now - tFire0));
-                    barra(c, "Ronda 3/3 · Un dedo en MOVER y el otro en DISPARO · " + (resta / 1000.0) + " s · " + disparos + " disparos");
+                    barra(c, "Ronda 3/3 · DISPARO");
+                    textos(c, (resta / 1000.0) + " s · " + disparos + " disparos", cx, dp(60), 11.5f, 0xFFFFE08A, true);
                     float[] j = centroMover(w, hgt);
                     float[] f = centroFuego(w, hgt);
                     // joystick MOVER
@@ -410,27 +467,27 @@ public class EntrenoOverlay {
                     p.setColor(0xE6FFFFFF);
                     c.drawCircle(f[0], f[1], f[2], p);
                     p.setStyle(Paint.Style.FILL);
-                    float fs = Math.max(8f, Math.min(15f, f[2] / dp(1) * 0.22f));
+                    float fs = Math.max(8f, Math.min(15f, f[2] / den * 0.22f));
                     textos(c, "DISPARO", f[0], f[1] + dp(4.5f), fs, 0xFFFFFFFF, true);
                     if (disparos == 0) {
-                        textos(c, "Toca DISPARO con otro dedo mientras sostienes MOVER", w / 2f, dp(78), 11, 0xFFFFE08A, true);
+                        parrafo(c, "Un dedo en MOVER y el otro toca DISPARO", cx, dp(82), w - dp(24), 11f, 0xFFFFE08A, true, dp(15));
                     }
                     dibujarSalir(c);
                     break;
                 }
                 case RESULTADO: {
-                    fondoOscuro(c);
-                    textos(c, validaActual ? "RONDA COMPLETADA" : "RONDA NO VÁLIDA", w / 2f, hgt * 0.24f, 21,
+                    textos(c, validaActual ? "RONDA COMPLETADA" : "RONDA NO VÁLIDA", cx, dp(70), 18,
                             validaActual ? 0xFF7FFFD4 : 0xFFFFB4C8, true);
-                    textos(c, "Ronda " + (idx + 1) + "/3 · " + nombreFase(idx), w / 2f, hgt * 0.31f, 12, 0xFF9FC3FF, false);
-                    textos(c, resumenActual, w / 2f, hgt * 0.42f, 13, 0xFFFFFFFF, true);
+                    textos(c, "Ronda " + (idx + 1) + "/3 · " + nombreFase(idx), cx, dp(92), 11.5f, 0xFF9FC3FF, false);
+                    parrafo(c, resumenActual, cx, dp(126), w - dp(24), 13.5f, 0xFFFFFFFF, true, dp(19));
+                    float btnTop = hgt - dp(60);
                     if (avisoActual != null && avisoActual.length() > 0) {
-                        textos(c, avisoActual, w / 2f, hgt * 0.49f, 11, 0xFFFFE08A, false);
+                        parrafoAbajo(c, avisoActual, cx, btnTop - dp(12), w - dp(24), 11f, 0xFFFFE08A, false, dp(15));
                     }
                     String b;
                     if (!validaActual) b = "REPETIR RONDA";
                     else if (idx < 2) b = "SIGUIENTE RONDA";
-                    else b = "GUARDAR PERFIL Y CERRAR";
+                    else b = "GUARDAR Y VER SENSIBILIDAD";
                     dibujarBoton(c, b);
                     dibujarSalir(c);
                     break;
@@ -444,23 +501,10 @@ public class EntrenoOverlay {
             return "DISPARO Y MULTITOUCH";
         }
 
-        private String[] instrucciones(int i) {
-            if (i == 0) {
-                return new String[]{
-                        "Van a aparecer 6 círculos en la pantalla, encima del juego.",
-                        "Tócalos lo más rápido que puedas y lo más cerca del centro."
-                };
-            }
-            if (i == 1) {
-                return new String[]{
-                        "Mantén un dedo pegado al círculo durante 8 segundos",
-                        "mientras se mueve por la pantalla, sin levantarlo."
-                };
-            }
-            return new String[]{
-                    "Con un dedo mantén apretado MOVER (abajo a un lado) y con el otro",
-                    "toca DISPARO lo más rápido que puedas durante 9 segundos."
-            };
+        private String instruccionUnida(int i) {
+            if (i == 0) return "Van a aparecer 6 círculos aquí dentro. Tócalos lo más rápido que puedas y lo más cerca del centro.";
+            if (i == 1) return "Mantén un dedo pegado al círculo durante 8 segundos mientras se mueve, sin levantarlo.";
+            return "Con un dedo mantén apretado MOVER (abajo a un lado) y con el otro toca DISPARO lo más rápido que puedas durante 9 segundos.";
         }
 
         // ------------------------------------------------------------ toques
@@ -503,7 +547,7 @@ public class EntrenoOverlay {
             if (modo == AIM) {
                 if (action == MotionEvent.ACTION_DOWN && aimActivo) {
                     float d = (float) Math.hypot(x - aimTx, y - aimTy);
-                    if (d <= dp(34)) {
+                    if (d <= dp(36)) {
                         long now = SystemClock.uptimeMillis();
                         aimReac.add((float) (now - aimT0));
                         aimErr.add(d);
@@ -561,6 +605,10 @@ public class EntrenoOverlay {
                     int idxP = e.getActionIndex();
                     int id = e.getPointerId(idxP);
                     float px = e.getX(idxP), py = e.getY(idxP);
+                    if (action == MotionEvent.ACTION_POINTER_DOWN && dentroSalir(px, py)) {
+                        cerrar(null, false);
+                        return true;
+                    }
                     float[] f = centroFuego(getWidth(), getHeight());
                     float[] j = centroMover(getWidth(), getHeight());
                     if (Math.hypot(px - f[0], py - f[1]) <= f[2]) disparos++;
@@ -581,6 +629,10 @@ public class EntrenoOverlay {
             }
 
             return true;
+        }
+
+        private boolean dentroSalir(float x, float y) {
+            return x >= rectSalir.left && x <= rectSalir.right && y >= rectSalir.top && y <= rectSalir.bottom;
         }
 
         // ------------------------------------------------------------ fases
@@ -627,8 +679,11 @@ public class EntrenoOverlay {
         private void nuevoBlanco() {
             if (modo != AIM) return;
             float w = getWidth(), hgt = getHeight();
-            aimTx = w * 0.10f + (float) Math.random() * Math.max(1f, w * 0.80f);
-            aimTy = hgt * 0.24f + (float) Math.random() * Math.max(1f, hgt * 0.56f);
+            float r = dp(34);
+            float minX = r + dp(8), maxX = Math.max(minX, w - r - dp(8));
+            float minY = dp(76) + r, maxY = Math.max(minY, hgt - dp(16) - r);
+            aimTx = minX + (float) Math.random() * Math.max(1f, maxX - minX);
+            aimTy = minY + (float) Math.random() * Math.max(1f, maxY - minY);
             aimT0 = SystemClock.uptimeMillis();
             aimActivo = true;
             invalidate();
@@ -696,7 +751,6 @@ public class EntrenoOverlay {
             h.removeCallbacks(tickFire);
             modo = RESULTADO;
             long now = SystemClock.uptimeMillis();
-            double dur = Math.max(1, now - tFire0) / 1000.0;
             double tps = Math.round((disparos / 9.0) * 10.0) / 10.0;
             int joyPct = (int) Math.round(joyMs / Math.max(1, (now - tFire0)) * 100);
             boolean multi = maxPtr >= 2;
@@ -752,9 +806,9 @@ public class EntrenoOverlay {
             } catch (Throwable ignored) { }
             String resumen = "Reacción " + rAim.optInt("reaccionMs") + " ms · precisión " + rAim.optDouble("precisionPx", 0)
                     + " px · seguimiento " + rTrack.optDouble("trackingPx", 0) + " px · " + rTrack.optInt("muestraHz") + " Hz · "
-                    + rFire.optDouble("fuegoTps", 0) + " disp/s · " + rFire.optInt("maxDedos", 1) + " dedos";
-            String extra = " · perfil con " + n + (n == 1 ? " sesión" : " sesiones") + ". Abre MACRA > Pro para ver tu sensibilidad y botón recomendados.";
-            cerrar(resumen + extra, true);
+                    + rFire.optDouble("fuegoTps", 0) + " disp/s · " + rFire.optInt("maxDedos", 1) + " dedos · " + n
+                    + (n == 1 ? " sesión" : " sesiones");
+            cerrar(resumen, true);
         }
     }
 }
