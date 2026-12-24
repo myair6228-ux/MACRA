@@ -548,7 +548,7 @@ public class PanelService extends Service {
         });
         caja.addView(btnPro, ancho(6));
 
-        TextView btnEntreno = boton("🎯 Entrenar ENCIMA del juego", 0xFF123D2E, 0xFF0B2A20, 0xFFB8FFD9, 0xFF1F8F63, new View.OnClickListener() {
+        TextView btnEntreno = boton("🎯 Entrenar EN VIVO (encima del juego)", 0xFF123D2E, 0xFF0B2A20, 0xFFB8FFD9, 0xFF1F8F63, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 iniciarEntreno();

@@ -237,7 +237,7 @@
   .del{background:linear-gradient(90deg,#c81e3a,#ff4d5e);border-radius:99px}
   .close-b{background:#1b3577;border-radius:99px}
   nav{background:rgba(5,12,40,.96);border-top:1px solid #1a3578;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
-  nav button{font-size:10.5px;font-weight:800;gap:4px;color:#7f97c9}
+  nav button{font-size:9.5px;font-weight:800;gap:5px;color:#7f97c9;letter-spacing:0;padding-left:0;padding-right:0;white-space:nowrap}
   nav button .ic{font-size:20px;filter:grayscale(.35) brightness(.95)}
   nav button.on{color:#7fe9ff;background:radial-gradient(60% 80% at 50% 100%,rgba(47,216,255,.22),rgba(47,216,255,.05));
     text-shadow:0 0 14px rgba(47,216,255,.75)}
@@ -370,7 +370,8 @@
   <button data-tab="inicio" class="on"><span class="ic">🏠</span>Inicio</button>
   <button data-tab="apps"><span class="ic">📦</span>Apps</button>
   <button data-tab="booster"><span class="ic">🚀</span>Booster</button>
-  <button data-tab="pro"><span class="ic">🎯</span>Pro</button>
+  <button data-tab="entreno"><span class="ic">🎯</span>Entreno</button>
+  <button data-tab="pro"><span class="ic">🎚️</span>Pro</button>
   <button data-tab="guia"><span class="ic">🎮</span>Guía</button>
 </nav>
 
@@ -470,7 +471,7 @@
       if(T && T.activo){ toast("Termina o sal del entrenamiento (✕) antes de cambiar de pestaña."); return; }
       S.tab = t;
       document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on", b.dataset.tab===t));
-      if(t==="pro") cargarPro(false);
+      if(t==="pro" || t==="entreno") cargarPro(false);
       pintar(); window.scrollTo(0,0);
       if(t==="booster" && !S.juegos.length) cargarJuegos(true);
       if(t==="inicio" || t==="booster") cargarBg(false);
@@ -610,6 +611,20 @@
     panelAuto(v){
       if(!nat) return;
       try{ nat.setAutoPanel(!!v); cargarPro(true); toast(v ? "Auto-inicio del panel al abrir juegos: ACTIVADO" : "Auto-inicio del panel: desactivado"); }catch(e){ toast("Error: " + e); }
+    },
+    entrenoEnVivo(){
+      if(!nat) return;
+      try{
+        const info = (S.pro && S.pro.info) || {};
+        if(!info.panelActivo){
+          const r = JSON.parse(nat.iniciarPanel());
+          if(r.necesitaPermiso){ toast("Concede «Aparecer sobre otras apps» y vuelve: el panel se encenderá solo."); return; }
+          if(!r.ok){ toast("No se pudo encender el panel lateral: " + (r.error||"revisa el permiso")); return; }
+        }
+        if(S.pro && S.pro.info) S.pro.info.panelActivo = true;
+        toast("✅ Panel lateral encendido. Abre tu juego y toca la pestaña ⚡ del borde → «🎯 Entrenar EN VIVO»");
+        cargarPro(true);
+      }catch(e){ toast("Error: " + e); }
     }
   };
 
@@ -885,11 +900,12 @@
   }
 
   // ================================================================ MACRA PRO
+  // Escala 0-200 % y SIN Francotirador ni Mira libre/camara (solo las miras de disparo).
   const JUEGOS = {
-    freefire: { nombre:"Free Fire / Max (Lobo)", campos:[["General",95],["Punto rojo",92],["Mira 2x",80],["Mira 4x",65],["Francotirador",55],["Mira libre",65]] },
-    pubg: { nombre:"PUBG / BGMI (BR)", campos:[["Cámara 3ª persona",100],["Cámara 1ª persona",100],["Punto rojo",95],["Mira 2x",85],["Mira 3x",75],["Mira 4x",65],["Mira 6x",50],["Francotirador",45],["Mira libre",70]] },
-    cod: { nombre:"Call of Duty Mobile", campos:[["Cámara estándar",100],["Punto rojo",95],["Mira 2x",85],["Mira 3x",80],["Mira 4x",70],["Francotirador",55]] },
-    generico: { nombre:"Otro juego", campos:[["General",100],["Mira",85],["Francotirador",60]] }
+    freefire: { nombre:"Free Fire / Max (Lobo)", campos:[["General",190],["Punto rojo",185],["Mira 2x",160],["Mira 4x",130]] },
+    pubg: { nombre:"PUBG / BGMI (BR)", campos:[["Punto rojo",190],["Mira 2x",170],["Mira 3x",150],["Mira 4x",130],["Mira 6x",100]] },
+    cod: { nombre:"Call of Duty Mobile", campos:[["Estándar",190],["Punto rojo",180],["Mira 2x",160],["Mira 3x",150],["Mira 4x",130]] },
+    generico: { nombre:"Otro juego", campos:[["General",190],["Mira",170],["Mira 2x",150]] }
   };
   let T = null;
   function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
@@ -948,51 +964,45 @@
     return `<div class="hist"><b>${esc(f)}</b><span>Reacción ${s.reaccionMs} ms · precisión ${s.precisionPx} px · seguimiento ${s.trackingPx} px · ${s.muestraHz||"—"} Hz · ${s.fuegoTps} disp/s${s.multitouch?" · multitouch ✓":""}</span></div>`;
   }
 
+  // Sensibilidad perfecta: base del juego (0-200 %) ajustada con tu perfil.
+  function sensPerfecta(perfil, cfg){
+    const juego = JUEGOS[cfg.juego] || JUEGOS.freefire;
+    const vals = juego.campos.map(([nom, b]) => {
+      const v = Math.round(clamp(b * (1 + perfil.ajuste / 100), 20, 200));
+      return [nom, b, v];
+    });
+    return { juego, vals };
+  }
+
   function vistaPro(){
     const p = S.pro || { info:{}, sesiones:[], cfg:{} };
     const info = p.info || {};
     const cfg = Object.assign({juego:"freefire", dedos:"2", disparo:"derecha", tamano:52, opacidad:85}, p.cfg||{});
     const ses = Array.isArray(p.sesiones) ? p.sesiones : [];
     const perfil = calcularPerfil(ses, info, cfg);
-    const juego = JUEGOS[cfg.juego] || JUEGOS.freefire;
-    const vals = juego.campos.map(([nom, b]) => [nom, b, Math.round(clamp(b*(1+perfil.ajuste/100), 20, 100))]);
-    const tabla = vals.map(([nom, b, v]) => {
-      const d = v - b;
-      return `<tr><td>${esc(nom)}</td><td class="peso">${v}</td><td><small>${d===0 ? "base" : (d>0 ? "+"+d+" (subir)" : d+" (bajar)")}</small></td></tr>`;
-    }).join("");
+    const sp = sensPerfecta(perfil, cfg);
+    const juego = sp.juego, vals = sp.vals;
+    const delta = (v, b) => v===b ? "base" : (v>b ? "+"+(v-b)+" (subir)" : (v-b)+" (bajar)");
+    const tabla = vals.map(([nom, b, v]) => `<tr><td>${esc(nom)}</td><td class="peso">${v}%</td><td><small>${delta(v,b)}</small></td></tr>`).join("");
+    const tiles = vals.map(([nom, b, v]) => `<div class="t ok"><div class="ti" style="font-size:22px;font-weight:900;color:#7fe9ff">${v}%</div><div class="tt">${esc(nom)}</div><div class="ts">${delta(v,b)}</div></div>`).join("");
     const pxFire = tamPreview(cfg);
     const ladoJoy = cfg.disparo==="izquierda" ? "right:14px" : "left:14px";
     const ladoFire = cfg.disparo==="izquierda" ? "left:16px" : "right:16px";
     const panelOn = !!info.panelActivo;
     const overlayOk = !!info.overlayPermiso;
 
-    const arena = T ? `<div class="card" id="proArenaCard"><h3>🎯 Entrenamiento Pro</h3><div id="arenaWrap"></div></div>` : "";
-
-    const entrenamiento = !T ? `<div class="card">
-      <h3>🎮 Entrenamiento: detecta cómo juegas con tus dedos</h3>
-      <div class="fine">MACRA no puede leer tus toques dentro de Free Fire ni de otro juego (Android lo prohíbe), así que los mide en su propio entrenamiento: reacción, precisión, seguimiento del blanco, frecuencia táctil y disparo con 2 dedos. Puedes hacerlo aquí o <b>encima del juego</b> con el panel lateral ⚡. Hazlo <b>1 o 2 veces</b> y tu perfil se afina solo para este celular.</div>
-      <button class="btn primary big" onclick="MacraAcciones.iniciarTest('full')">▶ Entrenamiento completo (3 rondas · ~30 s)</button>
-      <div class="row">
-        <button class="btn ghost" onclick="MacraAcciones.iniciarTest('aim')">🎯 Reacción</button>
-        <button class="btn ghost" onclick="MacraAcciones.iniciarTest('track')">👆 Seguimiento</button>
-      </div>
-      <div class="row">
-        <button class="btn ghost" onclick="MacraAcciones.iniciarTest('fire')">🔫 Disparo y multitouch</button>
-        <button class="btn ghost" onclick="MacraAcciones.setTab('booster')">🚀 Ir al Booster</button>
-      </div>
-      <div class="tip" style="margin-top:8px"><b>🎮 Entrenamiento ENCIMA de tu juego:</b> activa el panel lateral ⚡ (abajo), abre Free Fire u otro juego y toca la pestaña ⚡ → <b>“🎯 Entrenar ENCIMA del juego”</b>. MACRA dibuja las 3 rondas sobre el juego; mientras dura la ronda los toques los recibe MACRA (el juego de abajo no se mueve) y al terminar, o al tocar SALIR, vuelves al juego. Úsalo en la sala de entrenamiento o antes de entrar a partida, no en partida activa.</div>
-      <div class="fine" style="margin-top:8px">Solo el entrenamiento completo guarda tu perfil. Las prácticas individuales no se guardan.</div>
-    </div>` : "";
-
-    const cardSens = `<div class="card">
-      <h3>🎚️ Sensibilidad recomendada</h3>
+    const cardSens = `<div class="card" id="cardSens">
+      <h3>🎚️ Sensibilidad perfecta (escala 0–200%)</h3>
+      <div class="fine">Generada con tus últimas sesiones y tu perfil. <b>Sin Francotirador ni Mira libre (cámara)</b>: solo las miras que usas al disparar. Toca un juego para ver su tabla (se ajusta con lo que vayas entrenando).</div>
       <div class="chips">${Object.keys(JUEGOS).map(k=>`<button class="chip ${cfg.juego===k?"on":""}" onclick="MacraAcciones.proJuego('${k}')">${JUEGOS[k].nombre}</button>`).join("")}</div>
+      <div class="tech">${tiles}</div>
       <table class="tabla">
         <tr><th>Ajuste en ${esc(juego.nombre)}</th><th>Valor</th><th>Cómo va</th></tr>
         ${tabla}
       </table>
-      <div class="fine" style="margin-top:8px">Son valores de partida (0–100) ya ajustados con tu perfil. Cópialos en los ajustes del juego y pruébalos en su entrenamiento: si la mira se pasa, baja 5–10; si te cuesta girar, sube 5–10. MACRA no cambia los ajustes del juego por ti.</div>
+      <div class="fine" style="margin-top:8px">Copia cada valor tal cual en tu juego (hasta 200%). Si tu juego solo llega a 100, pon la mitad del valor mostrado (ej. 190% → 95). Si la mira se pasa, baja 5–10; si te cuesta girar, sube 5–10. MACRA no cambia los ajustes del juego por ti.</div>
       ${perfil.notas.length ? `<div class="tip" style="margin-top:8px">${perfil.notas.map(n=>"• "+esc(n)).join("<br>")}</div>` : ""}
+      <button class="btn ghost" style="margin-top:8px" onclick="MacraAcciones.setTab('entreno')">🎯 Ir a Entrenamiento</button>
     </div>`;
 
     const cardDisparo = `<div class="card">
@@ -1022,33 +1032,33 @@
     </div>`;
 
     const cardPanel = `<div class="card">
-      <h3>⚡ Panel flotante (estilo OPPO Reno / Game Assistant)</h3>
+      <h3>⚡ Panel lateral (estilo OPPO Reno / Game Assistant)</h3>
       <div class="vig ${panelOn ? "on" : ""}">
         <div class="vig-top">
           <div class="vig-dot"></div>
           <div class="info">
-            <div class="name">${panelOn ? "⚡ Panel flotante activo" : "🌙 Panel flotante apagado"}</div>
-            <div class="meta">${panelOn ? "Pestaña ⚡ pegada al borde (como el Game Assistant de OPPO Reno): arrástrala por el borde, pásala al otro lado si quieres y tócala para abrir el panel lateral" : "Pestaña lateral ⚡ con RAM, batería, BOOST y acceso a Pro"}</div>
+            <div class="name">${panelOn ? "⚡ Panel lateral activo" : "🌙 Panel lateral apagado"}</div>
+            <div class="meta">${panelOn ? "Pestaña ⚡ pegada al borde: arrástrala por el borde, pásala al otro lado si quieres y tócala para abrir el panel lateral" : "Pestaña lateral ⚡ con RAM, batería, BOOST y acceso a Pro"}</div>
           </div>
           <button class="vig-btn ${panelOn ? "off" : ""}" onclick="MacraAcciones.panelToggle()">${panelOn ? "Apagar" : "Activar"}</button>
         </div>
-        <div class="vig-extra">Pide el permiso <b>“Aparecer sobre otras apps”</b> (Android lo muestra en Ajustes). El panel no lee tus toques dentro del juego ni inyecta disparos: solo muestra estado, boostea y abre Pro.${overlayOk ? "" : " <span style=" + '"color:#fde68a"' + ">Falta conceder el permiso.</span>"}</div>
+        <div class="vig-extra">Pide el permiso <b>“Aparecer sobre otras apps”</b> (Android lo muestra en Ajustes). El panel no lee tus toques dentro del juego ni inyecta disparos: solo muestra estado, boostea, abre Pro y entrena encima del juego.${overlayOk ? "" : " <span style=" + '"color:#fde68a"' + ">Falta conceder el permiso.</span>"}</div>
       </div>
       <button class="btn ${info.autoPanel ? "green" : "ghost"}" onclick="MacraAcciones.panelAuto(${info.autoPanel ? "false" : "true"})">${info.autoPanel ? "✅ Auto-inicio al abrir juegos: ACTIVADO" : "Auto-inicio al abrir juegos: desactivado (tocar para activar)"}</button>
-      <div class="fine">Opcional: cuando lanzas un juego desde <b>Booster → Boost + Jugar</b>, el panel flotante se enciende solo si lo dejas configurado.</div>
+      <div class="fine">Opcional: cuando lanzas un juego desde <b>Booster → Boost + Jugar</b>, el panel lateral se enciende solo si lo dejas configurado.</div>
     </div>`;
 
     const cardHist = `<div class="card">
       <h3>📜 Historial de sesiones</h3>
-      ${ses.length ? ses.slice(-5).reverse().map(filaHist).join("") : `<div class="empty">Aún no hay sesiones guardadas. Haz el entrenamiento completo.</div>`}
+      ${ses.length ? ses.slice(-5).reverse().map(filaHist).join("") : `<div class="empty">Aún no hay sesiones guardadas. Haz el entrenamiento completo (en la pestaña Entreno o EN VIVO sobre tu juego).</div>`}
       ${ses.length ? `<button class="btn ghost" onclick="MacraAcciones.borrarHistorial()">🗑️ Borrar historial</button>` : ""}
       <div class="fine">Se guardan solo las últimas 30 sesiones en este celular. No se sube nada a internet.</div>
     </div>`;
 
     return `
     <div class="hero pro-hero">
-      <div class="tag">🎯 MACRA PRO · AJUSTES PARA JUGAR MEJOR</div>
-      <div class="htitle">Tu <span>sensibilidad</span> y botón de disparo</div>
+      <div class="tag">🎚️ MACRA PRO · AJUSTES PARA JUGAR MEJOR</div>
+      <div class="htitle">Tu <span>sensibilidad perfecta</span> y botón de disparo</div>
       <div class="fine">Para ${esc(info.modelo||"tu cel")} · ${info.dpAncho||"?"}×${info.dpAlto||"?"} dp · ${info.refrescoHz||"—"} Hz de pantalla · Android ${esc(info.android||"")}${perfil.muestraHz ? ` · ${perfil.muestraHz} Hz táctil medido` : ""}</div>
       <div class="tech" style="margin-top:10px">
         <div class="t ${perfil.n ? "ok" : ""}"><div class="ti">📊</div><div class="tt">Sesiones</div><div class="ts">${perfil.n} ${perfil.n===1 ? "guardada" : "guardadas"}</div></div>
@@ -1057,12 +1067,79 @@
       </div>
       <div class="fine" style="margin-top:8px">Nivel del perfil: <b style="color:#8ff0ff">${esc(perfil.confianza)}</b></div>
     </div>
-    ${arena}
-    ${entrenamiento}
     ${cardSens}
     ${cardDisparo}
     ${cardPanel}
     ${cardHist}`;
+  }
+
+  // ---------------------------------------------------------------- vista Entrenamiento (pestana propia)
+  function vistaEntreno(){
+    const p = S.pro || { info:{}, sesiones:[], cfg:{} };
+    const info = p.info || {};
+    const cfg = Object.assign({juego:"freefire", dedos:"2", disparo:"derecha", tamano:52, opacidad:85}, p.cfg||{});
+    const ses = Array.isArray(p.sesiones) ? p.sesiones : [];
+    const perfil = calcularPerfil(ses, info, cfg);
+    const panelOn = !!info.panelActivo;
+    const overlayOk = !!info.overlayPermiso;
+
+    const arena = T ? `<div class="card" id="proArenaCard"><h3>🎯 Entrenamiento Pro</h3><div id="arenaWrap"></div></div>` : "";
+
+    const entrenamiento = !T ? `<div class="card">
+      <h3>🎮 Entrenamiento dentro de MACRA</h3>
+      <div class="fine">MACRA no puede leer tus toques dentro de Free Fire ni de otro juego (Android lo prohíbe), así que los mide en su propio entrenamiento: reacción, precisión, seguimiento del blanco, frecuencia táctil y disparo con 2 dedos. Hazlo <b>1 o 2 veces</b> y tu perfil se afina solo para este celular.</div>
+      <button class="btn primary big" onclick="MacraAcciones.iniciarTest('full')">▶ Entrenamiento completo (3 rondas · ~30 s)</button>
+      <div class="row">
+        <button class="btn ghost" onclick="MacraAcciones.iniciarTest('aim')">🎯 Reacción</button>
+        <button class="btn ghost" onclick="MacraAcciones.iniciarTest('track')">👆 Seguimiento</button>
+      </div>
+      <div class="row">
+        <button class="btn ghost" onclick="MacraAcciones.iniciarTest('fire')">🔫 Disparo y multitouch</button>
+        <button class="btn ghost" onclick="MacraAcciones.setTab('pro')">🎚️ Ver mi sensibilidad</button>
+      </div>
+      <div class="fine" style="margin-top:8px">Solo el entrenamiento completo guarda tu perfil. Las prácticas individuales no se guardan.</div>
+    </div>` : "";
+
+    const cardVivo = !T ? `<div class="card">
+      <h3>🔥 Entrenamiento EN VIVO encima de tu juego</h3>
+      <div class="vig ${panelOn ? "on" : ""}">
+        <div class="vig-top">
+          <div class="vig-dot"></div>
+          <div class="info">
+            <div class="name">${panelOn ? "⚡ Panel lateral encendido" : "🌙 Panel lateral apagado"}</div>
+            <div class="meta">${panelOn ? "Abre tu juego y toca la pestaña ⚡ del borde → «🎯 Entrenar EN VIVO»" : "Toca el botón para encender el panel lateral"}</div>
+          </div>
+          <button class="vig-btn ${panelOn ? "off" : ""}" onclick="MacraAcciones.panelToggle()">${panelOn ? "Apagar" : "Activar"}</button>
+        </div>
+        <div class="vig-extra">MACRA dibuja las 3 rondas <b>encima de Free Fire u otro juego</b> en una ventana transparente; mientras dura la ronda los toques los recibe MACRA (el juego de abajo no se mueve) y hay botón <b>SALIR</b>. Al terminar, la sesión se guarda en tu perfil. <b>Úsalo en la sala de entrenamiento o antes de entrar a partida, no en partida activa.</b>${overlayOk ? "" : " <span style=" + '"color:#fde68a"' + ">Falta conceder «Aparecer sobre otras apps».</span>"}</div>
+      </div>
+      <button class="btn primary big" onclick="MacraAcciones.entrenoEnVivo()">🔥 Preparar entrenamiento EN VIVO</button>
+      <div class="fine" style="margin-top:8px"><b>1)</b> Toca el botón. <b>2)</b> Abre tu juego. <b>3)</b> Toca la pestaña ⚡ del borde de la pantalla. <b>4)</b> Toca «🎯 Entrenar EN VIVO». <b>5)</b> Haz las 3 rondas y toca «Guardar perfil y cerrar». Tu sensibilidad se actualiza en la pestaña <b>Pro</b>.</div>
+    </div>` : "";
+
+    const resumen = !T && ses.length ? `<div class="card">
+      <h3>📊 Tu perfil hoy</h3>
+      <div class="tech">
+        <div class="t ok"><div class="ti">📊</div><div class="tt">Sesiones</div><div class="ts">${perfil.n} ${perfil.n===1 ? "guardada" : "guardadas"}</div></div>
+        <div class="t ${perfil.ajuste!==0 ? "ok" : ""}"><div class="ti">🎚️</div><div class="tt">Ajuste</div><div class="ts">${perfil.ajuste>0 ? "+" : ""}${perfil.ajuste}% sens.</div></div>
+        <div class="t ${perfil.multitouch ? "ok" : ""}"><div class="ti">✌️</div><div class="tt">Toque</div><div class="ts">${perfil.multitouch ? "multitouch ✓" : "1 dedo"}</div></div>
+      </div>
+      <div class="fine" style="margin-top:8px">Nivel del perfil: <b style="color:#8ff0ff">${esc(perfil.confianza)}</b></div>
+      ${filaHist(ses[ses.length-1])}
+      <button class="btn ghost" onclick="MacraAcciones.setTab('pro')">🎚️ Ver mi sensibilidad perfecta</button>
+    </div>` : "";
+
+    return `
+    <div class="hero pro-hero">
+      <div class="tag">🎯 MACRA ENTRENAMIENTO · CÓMO JUEGAS CON TUS DEDOS</div>
+      <div class="htitle">Entrena <span>en vivo</span> y dentro de MACRA</div>
+      <div class="fine">Para ${esc(info.modelo||"tu cel")} · ${info.dpAncho||"?"}×${info.dpAlto||"?"} dp · ${info.refrescoHz||"—"} Hz de pantalla · Android ${esc(info.android||"")}</div>
+      <div class="fine" style="margin-top:8px">Con 1–2 sesiones completas tu perfil se afina y en <b>Pro</b> sale tu <b>sensibilidad perfecta</b> (escala 0–200%, sin francotirador ni cámara).</div>
+    </div>
+    ${arena}
+    ${entrenamiento}
+    ${cardVivo}
+    ${resumen}`;
   }
 
   // ---------------------------------------------------------------- motor de entrenamiento
@@ -1071,12 +1148,12 @@
   function iniciarTest(tipo){
     if(!nat){ toast("Abre MACRA como app en tu Android"); return; }
     if(T) return;
-    S.tab = "pro";
-    document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on", b.dataset.tab==="pro"));
+    S.tab = "entreno";
+    document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on", b.dataset.tab==="entreno"));
     if(!S.pro) cargarPro(false);
     const fases = tipo==="full" ? ["aim","track","fire"] : [tipo];
     T = { tipo, fases, idx:0, activo:true, res:{}, cfg:Object.assign({}, S.pro.cfg), fase:null };
-    view.innerHTML = vistaPro();
+    view.innerHTML = vistaEntreno();
     montarFase();
     window.scrollTo(0,0);
   }
@@ -1366,6 +1443,7 @@
     else if(S.tab==="apps") view.innerHTML = vistaApps();
     else if(S.tab==="booster") view.innerHTML = vistaBooster();
     else if(S.tab==="pro") view.innerHTML = vistaPro();
+    else if(S.tab==="entreno") view.innerHTML = vistaEntreno();
     else view.innerHTML = vistaGuia();
   }
 
@@ -1377,7 +1455,7 @@
   document.addEventListener("visibilitychange", ()=>{
     if(!document.hidden){
       cargarEstado(false); cargarBg(false);
-      if(S.tab==="pro"){ cargarPro(true); } else { cargarApps(true); }
+      if(S.tab==="pro" || S.tab==="entreno"){ cargarPro(true); } else { cargarApps(true); }
     }
   });
 

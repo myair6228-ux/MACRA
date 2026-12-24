@@ -34,22 +34,27 @@ Qué hace de verdad: lee apps instaladas y su tamaño, muestra última vez de us
 desinstalador del sistema, lee RAM/almacenamiento/batería y pide a Android liberar apps en
 segundo plano. No usa "mods" ni permisos raros (sin accesibilidad, sin root).
 
-### Nuevo en v1.5.0 / v1.6.0
-- **Pestaña Pro:** entrenamiento de 3 rondas (reacción/precisión, seguimiento y disparo con
-  2 dedos) que mide tu toque y recomienda sensibilidad por juego (Free Fire/Max, PUBG/BGMI,
-  COD Mobile, otro) y tamaño/lado del botón de disparo. Guarda hasta 30 sesiones; con 1–2
-  sesiones el perfil se afina. No es aimbot ni hack: no lee toques dentro de juegos ni cambia
-  sus ajustes; los valores se copian a mano en el juego.
-- **Panel lateral estilo OPPO Reno 6 (Game Assistant):** activalo en Pro o desde Booster;
+### Nuevo en v1.5.0 / v1.6.0 / v1.7.0
+- **Pestaña Entreno (nueva en v1.7.0):** entrenamiento de 3 rondas dentro de MACRA
+  (reacción/precisión, seguimiento con Hz táctil y disparo con 2 dedos) y tarjeta
+  **“🔥 Entrenamiento EN VIVO encima de tu juego”** con botón **“Preparar entrenamiento EN VIVO”**
+  que enciende el panel lateral (o pide el permiso de overlay si falta). Guarda hasta 30
+  sesiones; con 1–2 sesiones el perfil se afina.
+- **Sensibilidad perfecta en la pestaña Pro (v1.7.0):** escala **0–200%** (mínimo 20%, máximo
+  200%), **sin Francotirador ni Mira libre/cámara**: solo las miras que se usan al disparar
+  (Free Fire/Max: General, Punto rojo, Mira 2x, Mira 4x; PUBG/BGMI: Punto rojo, 2x, 3x, 4x,
+  6x; COD Mobile: Estándar, Punto rojo, 2x, 3x, 4x; Otro juego: General, Mira, Mira 2x). Los
+  valores base (100–190%) se ajustan con tu precisión, seguimiento y multitouch según tus
+  sesiones. Se copian a mano en el juego: MACRA no cambia los ajustes del juego ni es aimbot.
+- **Panel lateral estilo OPPO Reno 6 (Game Assistant):** activalo en Entreno, Pro o Booster;
   pide el permiso "Aparecer sobre otras apps". Es una pestaña ⚡ pegada al borde de la
   pantalla (se arrastra por el borde y se puede pasar al lado izquierdo). Al tocarla entra un
-  panel lateral con RAM, batería/temperatura, BOOST, acceso a Pro, entrenar encima del juego
-  y punto de mira opcional.
-- **Entrenamiento ENCIMA del juego (v1.6.0):** con el panel activo, abre Free Fire u otro
-  juego, toca la pestaña ⚡ → "🎯 Entrenar ENCIMA del juego". MACRA dibuja las 3 rondas en
-  una ventana transparente sobre el juego; durante la ronda los toques los recibe MACRA (el
-  juego de abajo no se mueve) y al terminar o tocar SALIR vuelves al juego. La sesión se
-  guarda en el mismo perfil Pro. Mejor en la sala de entrenamiento o antes de entrar a
+  panel lateral con RAM, batería/temperatura, BOOST, acceso a Pro y entrenamiento EN VIVO.
+- **Entrenamiento EN VIVO encima del juego (v1.6.0):** con el panel activo, abre Free Fire u
+  otro juego, toca la pestaña ⚡ → "🎯 Entrenar EN VIVO (encima del juego)". MACRA dibuja las
+  3 rondas en una ventana transparente sobre el juego; durante la ronda los toques los recibe
+  MACRA (el juego de abajo no se mueve) y al terminar o tocar SALIR vuelves al juego. La
+  sesión se guarda en el mismo perfil. Mejor en la sala de entrenamiento o antes de entrar a
   partida, no en partida activa.
 - **Booster:** la app, el Vigilante y el panel comparten la misma lógica y ahora miden el
   tiempo del boost.
