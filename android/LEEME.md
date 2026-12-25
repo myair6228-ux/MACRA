@@ -34,6 +34,38 @@ Qué hace de verdad: lee apps instaladas y su tamaño, muestra última vez de us
 desinstalador del sistema, lee RAM/almacenamiento/batería y pide a Android liberar apps en
 segundo plano. No usa "mods" ni permisos raros (sin accesibilidad, sin root).
 
+### Nuevo en v2.0.0 (25/12/2026)
+- **🎲 Sensi y botón de disparo ALEATORIOS para cualquier dispositivo:** en **Pro** pulsa
+  **“🎲 Generar sensi y botón aleatorios”**. MACRA usa las pulgadas, Hz y ancho real en dp de
+  tu pantalla para variar al azar la sensibilidad de todos los juegos (base ±5 %, límites
+  20–200 %) y el tamaño del botón de disparo (±2 puntos del recomendado por pantalla, límites
+  42–68 %). **Free Fire** parte de la receta de la nueva actualización del TikTok de
+  **@jonaxx.tiii**: **General 170 · Mira de Punto Rojo 80 · Mira 2x 191 · Mira 4x 179**
+  (Mira Francotirador y Botón de Cámara 360° en 0), multiplicada por el factor de tu
+  pantalla. Cada toque da otra combinación; se ve en Pro y en la ventana flotante (pestaña de
+  sensibilidad, que ahora recarga la variante al cambiar de juego). “Volver a la base de mi
+  dispositivo” o “Quitar aleatorio” regresan al cálculo normal. El botón aleatorio se usa en
+  el entrenamiento y en la ventana flotante. Incluye **“🖥️ Abrir ajustes de pantalla”** (tip
+  del video: sube la tasa de refresco si tu cel lo permite).
+- **⚡ HYPER BOOST (estilo Hyper Mode de Hypra / X-Boost):** el botón y los textos ahora se
+  llaman Hyper Boost. Detecta con el permiso de uso qué app/juego está en **primer plano** y
+  no lo toca; solo pide cerrar apps de usuario que de verdad están en 2º plano (usadas en los
+  últimos 30 min y ya no al frente, o procesos de fondo), protegiendo MACRA, lanzador,
+  teclado y lo visible. Guarda/restaura animaciones, limpia la caché de MACRA y mide tiempo,
+  RAM liberada y RAM Plus (swap). El resultado muestra la app protegida y si la detección fue
+  por uso o por procesos.
+- **🎯 Foco antes de jugar (No molestar):** el “bloqueo de notificaciones” de esos videos,
+  hecho con la API de Android: con permiso de “No molestar” activa **solo prioridad** y al
+  quitarlo deja el filtro **como estaba** (guarda el anterior). No bloquea llamadas por sí
+  solo ni enciende ahorro de batería; algunas apps con permiso de interrupciones podrían
+  seguir sonando.
+- **Guía actualizada con los videos nuevos:** explica qué se tomó de **Hypra – For Gamers**
+  (reel de IG), **Game Space X-Boost**, la app con **Shizuku** (motor OpenGL/Vulkan, Hz y DPI
+  por app) y **AxManager** (Void RAM, Tactil Pro, Game Scale), con sus enlaces, y qué no
+  puede hacer MACRA sin root/Shizuku/ADB (bajar resolución, DPI/Hz por app, filtro de
+  texturas, “acelerar la red”, macros de toques/sound boosting). **No es aimbot/hack** y
+  MACRA no cambia ajustes del juego, DPI, resolución ni Hz por app.
+
 ### Nuevo en v1.5.0 / v1.6.0 / v1.7.0 / v1.8.0 / v1.9.0
 - **Sensi y botón de disparo según tu dispositivo (v1.9.0):** MACRA lee las pulgadas, Hz y
   ancho real de tu pantalla (más modelo, SoC y RAM) y genera con eso la sensibilidad de cada

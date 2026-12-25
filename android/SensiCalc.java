@@ -145,6 +145,7 @@ public final class SensiCalc {
                 JSONArray notas = new JSONArray();
                 notas.put("Aún no hay sesiones: estos valores son la base para tu pantalla. Haz el entrenamiento 1 o 2 veces y se ajustan a tu toque.");
                 out.put("notas", notas);
+                ponerAleatorio(out, cfg, juego);
                 return out;
             }
             String conf = n == 1 ? "Inicial (1 sesión)"
@@ -207,23 +208,53 @@ public final class SensiCalc {
             out.put("fuegoTps", Math.round(tps * 10.0) / 10.0);
             out.put("multitouch", multi);
             out.put("notas", notas);
+            ponerAleatorio(out, cfg, juego);
         } catch (Throwable ignored) { }
         return out;
     }
 
-    /** Filas {nombre, base para tu dispositivo, valor, delta} para el juego (escala 0-200%, clamp 20-200). */
+    /** Si el usuario genero una variante aleatoria, la pega al perfil para el juego actual. */
+    private static void ponerAleatorio(JSONObject out, JSONObject cfg, String juego) {
+        try {
+            JSONObject ale = cfg != null ? cfg.optJSONObject("aleatorio") : null;
+            if (ale == null) return;
+            JSONObject juegos = ale.optJSONObject("juegos");
+            JSONArray arr = juegos != null ? juegos.optJSONArray(juego) : null;
+            if (arr == null || arr.length() == 0) return;
+            out.put("aleatorioJuego", arr);
+            out.put("aleatorioId", ale.optString("id", ""));
+        } catch (Throwable ignored) { }
+    }
+
+    /**
+     * Filas {nombre, base para tu dispositivo, valor, delta} para el juego (escala 0-200%,
+     * clamp 20-200). Si hay variante aleatoria en el perfil, el valor es el de esa variante
+     * (mismo orden de campos que camposBase) y el delta se marca como aleatorio.
+     */
     public static String[][] valores(JSONObject perfil, String juego) {
         String[][] base = camposBase(juego);
         int ajuste = perfil != null ? perfil.optInt("ajuste", 0) : 0;
         double f = perfil != null ? perfil.optDouble("factorDisp", 1.0) : 1.0;
         if (!(f > 0)) f = 1.0;
+        JSONArray ale = perfil != null ? perfil.optJSONArray("aleatorioJuego") : null;
+        boolean usarAle = ale != null && ale.length() >= base.length;
         String[][] out = new String[base.length][4];
         for (int i = 0; i < base.length; i++) {
             int b = 100;
             try { b = Integer.parseInt(base[i][1]); } catch (Throwable ignored) { }
             int bd = (int) Math.round(clamp(b * f, 20, 200));
-            int v = (int) Math.round(clamp(b * f * (1 + ajuste / 100.0), 20, 200));
-            String delta = v == bd ? "base" : (v > bd ? "+" + (v - bd) + " (subir)" : (v - bd) + " (bajar)");
+            int v;
+            if (usarAle) {
+                v = (int) Math.round(clamp(ale.optDouble(i, bd), 20, 200));
+            } else {
+                v = (int) Math.round(clamp(b * f * (1 + ajuste / 100.0), 20, 200));
+            }
+            String delta;
+            if (usarAle) {
+                delta = v == bd ? "aleatorio (igual a base)" : ("aleatorio " + (v > bd ? "+" + (v - bd) : String.valueOf(v - bd)));
+            } else {
+                delta = v == bd ? "base" : (v > bd ? "+" + (v - bd) + " (subir)" : (v - bd) + " (bajar)");
+            }
             out[i][0] = base[i][0];
             out[i][1] = String.valueOf(bd);
             out[i][2] = String.valueOf(v);

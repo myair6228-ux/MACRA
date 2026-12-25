@@ -544,7 +544,7 @@ public class PanelService extends Service {
         txtStats.setLineSpacing(dp(2), 1f);
         caja.addView(txtStats, ancho(9));
 
-        btnBoost = boton("⚡ BOOST AHORA", 0xFF2FD8FF, 0xFF2F6BFF, 0xFF04102E, 0, new View.OnClickListener() {
+        btnBoost = boton("⚡ HYPER BOOST", 0xFF2FD8FF, 0xFF2F6BFF, 0xFF04102E, 0, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 lanzarBoost();
@@ -785,9 +785,10 @@ public class PanelService extends Service {
                         boolean ok = !r.has("error");
                         String msg;
                         if (ok) {
-                            msg = "✅ Liberado " + r.optInt("liberadoMb", 0) + " MB · RAM "
+                            msg = "✅ " + r.optInt("liberadoMb", 0) + " MB libres · RAM "
                                     + r.optInt("ramAntesPct", 0) + "% → " + r.optInt("ramDespuesPct", 0) + "%"
                                     + " · " + r.optInt("appsCerradas", 0) + " apps en 2º plano"
+                                    + " · RAM Plus " + r.optInt("swapAntesMb", 0) + "→" + r.optInt("swapDespuesMb", 0) + " MB"
                                     + (r.optBoolean("animacionesOk", false) ? " · animaciones en 0" : "");
                         } else {
                             msg = "No se pudo: " + r.optString("error");
@@ -799,7 +800,7 @@ public class PanelService extends Service {
                         try { Toast.makeText(PanelService.this, msg, Toast.LENGTH_SHORT).show(); } catch (Throwable ignored) { }
                         if (btnBoost != null) {
                             btnBoost.setEnabled(true);
-                            btnBoost.setText("⚡ BOOST AHORA");
+                            btnBoost.setText("⚡ HYPER BOOST");
                         }
                         actualizarStats();
                     }
@@ -836,8 +837,10 @@ public class PanelService extends Service {
             JSONObject alm = e.optJSONObject("almacenamiento");
             String al = alm != null ? ("Almacenamiento " + alm.optInt("pct", 0) + "% · " + alm.optDouble("libreGb", 0) + " GB libres\n") : "";
             long swap = e.optLong("swapUsadoMb", 0);
+            double hz = e.optDouble("refrescoHz", 0);
             s = "RAM " + ramPct + "% · " + libreMb + " de " + totalMb + " MB libres"
                     + (swap > 0 ? " · RAM Plus " + swap + " MB" : "") + "\n"
+                    + (hz > 0 ? "Pantalla " + (Math.round(hz) == hz ? String.valueOf(Math.round(hz)) : String.valueOf(hz)) + " Hz · " : "")
                     + "Batería " + b + "\n" + al + "Toca la pestaña ⚡ del borde para abrir/cerrar";
         } catch (Throwable t) {
             s = "No se pudo leer RAM/batería";

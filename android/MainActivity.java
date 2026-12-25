@@ -345,6 +345,45 @@ public class MainActivity extends Activity {
             return o.toString();
         }
 
+        /** Estado de "No molestar" (foco) y si MACRA tiene acceso a politicas de notificacion. */
+        @JavascriptInterface
+        public String estadoFoco() {
+            return BoostUtil.focoEstado(MainActivity.this).toString();
+        }
+
+        /** Activa/restaura "No molestar" (solo si el usuario lo pide). */
+        @JavascriptInterface
+        public String setFoco(boolean activar) {
+            return BoostUtil.foco(MainActivity.this, activar).toString();
+        }
+
+        @JavascriptInterface
+        public void abrirPermisoFoco() {
+            try {
+                final Intent i = new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        try { startActivity(i); } catch (Throwable ignored) { }
+                    }
+                });
+            } catch (Throwable ignored) { }
+        }
+
+        /** Abre Ajustes > Pantalla para que el usuario suba la tasa de actualizacion (tip del TikTok). */
+        @JavascriptInterface
+        public void abrirAjustesPantalla() {
+            try {
+                final Intent i = new Intent(Settings.ACTION_DISPLAY_SETTINGS);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        try { startActivity(i); } catch (Throwable ignored) { }
+                    }
+                });
+            } catch (Throwable ignored) { }
+        }
+
         /** Lista apps con categoria JUEGO y con icono/lanzador. */
         @JavascriptInterface
         public String juegos() {

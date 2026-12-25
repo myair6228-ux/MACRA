@@ -382,6 +382,7 @@
   const nat = window.MacraNative || null;
   const S = { tab:"inicio", estado:null, estadoBooster:null, apps:[], permiso:false, filtro:"grandes", q:"",
               carga:true, juegos:[], juegosCarga:true, boost:null, ocupado:false, pro:null,
+              foco:{cargando:true, policy:false, activo:false, guardado:false},
               bgAuto:{activo:false, intervaloSeg:30, notifOk:true, sinRestriccionBateria:true, carga:true} };
   const $ = (s, r) => (r||document).querySelector(s);
   const view = $("#view");
@@ -415,9 +416,19 @@
         S.permiso = !!S.estado.permisoUso;
         cargarBg(false);
         cargarPro(false);
+        cargarFoco(false);
       }
     }catch(e){ S.estado = S.estado || null; }
     if(render!==false) pintar();
+  }
+  function cargarFoco(render){
+    try{
+      if(nat && nat.estadoFoco){
+        const f = JSON.parse(nat.estadoFoco());
+        S.foco = Object.assign({cargando:false, policy:false, activo:false, guardado:false}, f || {});
+      }else S.foco = {cargando:false, policy:false, activo:false, guardado:false};
+    }catch(e){ S.foco = {cargando:false, policy:false, activo:false, guardado:false}; }
+    if(render) pintar();
   }
   function cargarPro(render){
     try{
@@ -584,11 +595,48 @@
     usarDispositivo(){
       if(!S.pro) return;
       const d = dispInfo((S.pro && S.pro.info) || {});
-      S.pro.cfg.tamanoAuto = true; guardarCfgPro(); pintar();
+      S.pro.cfg.tamanoAuto = true; delete S.pro.cfg.aleatorio; guardarCfgPro(); pintar();
       const p = calcularPerfil(S.pro.sesiones || [], S.pro.info || {}, S.pro.cfg);
       const sp = sensPerfecta(p, S.pro.cfg);
-      toast("📱 Generado para " + d.modelo + ": sensi ×" + d.factor + " (ej. " + sp.vals[0][0] + " " + sp.vals[0][2] + "%) · botón " + d.boton + "%");
+      toast("📱 Base de " + d.modelo + " restaurada: sensi ×" + d.factor + " (ej. " + sp.vals[0][0] + " " + sp.vals[0][2] + "%) · botón " + d.boton + "%");
     },
+    aleatorio(){
+      if(!S.pro) return;
+      const cfg = S.pro.cfg;
+      const gen = generarAleatorio(S.pro.info || {});
+      cfg.aleatorio = gen; cfg.tamanoAuto = false; cfg.tamano = gen.boton;
+      guardarCfgPro(); pintar();
+      const sp = sensPerfecta(calcularPerfil(S.pro.sesiones || [], S.pro.info || {}, cfg), cfg);
+      const d = dispInfo(S.pro.info || {});
+      toast("🎲 Variante #" + gen.id + " para " + d.modelo + ": " + sp.vals.map(v=>v[2]+"%").join(" · ") + " · botón " + gen.boton + "%");
+    },
+    quitarAleatorio(){
+      if(!S.pro) return;
+      delete S.pro.cfg.aleatorio; S.pro.cfg.tamanoAuto = true; guardarCfgPro(); pintar();
+      toast("♻️ Volviste a la sensibilidad y botón base calculados para tu dispositivo");
+    },
+    abrirAjustesPantalla(){ if(nat && nat.abrirAjustesPantalla) nat.abrirAjustesPantalla(); },
+    focoOn(){
+      if(!nat || !nat.setFoco) return;
+      try{
+        const r = JSON.parse(nat.setFoco(true));
+        if(r.necesitaPermiso){ toast("Concede «No molestar» a MACRA en Ajustes y vuelve"); if(nat.abrirPermisoFoco) nat.abrirPermisoFoco(); return; }
+        S.foco = Object.assign({}, S.foco, r, {cargando:false});
+        pintar();
+        toast(r.ok ? "🌙 No molestar activado (solo prioridad). MACRA lo deja como estaba cuando lo quites." : ("No se pudo activar No molestar: " + (r.error||"")));
+      }catch(e){ toast("Error: " + e); }
+    },
+    focoOff(){
+      if(!nat || !nat.setFoco) return;
+      try{
+        const r = JSON.parse(nat.setFoco(false));
+        if(r.necesitaPermiso){ toast("MACRA no tiene permiso de No molestar"); return; }
+        S.foco = Object.assign({}, S.foco, r, {cargando:false});
+        pintar();
+        toast(r.ok ? "🔔 Notificaciones normales: filtro dejado como estaba" : ("No se pudo quitar: " + (r.error||"")));
+      }catch(e){ toast("Error: " + e); }
+    },
+    permisoFoco(){ if(nat && nat.abrirPermisoFoco) nat.abrirPermisoFoco(); },
     proCfgLive(k, v){
       if(!S.pro) return;
       const cfg = S.pro.cfg; cfg[k] = Number(v);
@@ -785,7 +833,7 @@
 
     let juegosHtml;
     if(S.juegosCarga) juegosHtml = `<div class="empty">Buscando juegos instalados…</div>`;
-    else if(!S.juegos.length) juegosHtml = `<div class="empty">No encontré juegos con categoría “Juego” en este celular.<br>Puedes usar “⚡ BOOST AHORA” y abrir tu juego manualmente.</div>`;
+    else if(!S.juegos.length) juegosHtml = `<div class="empty">No encontré juegos con categoría “Juego” en este celular.<br>Puedes usar “⚡ HYPER BOOST” y abrir tu juego manualmente.</div>`;
     else juegosHtml = S.juegos.map(g=>`
       <div class="app">
         <div class="ico game">${esc(initials(g.nombre))}</div>
@@ -798,49 +846,72 @@
 
     const pct = e ? e.ramPct : 0;
     const libre = e ? e.ramLibreMb : "—";
+    const f = S.foco || {};
+    const focoListo = !!f.policy;
+    const focoOn = !!f.activo;
+    const cardFoco = `<div class="card">
+      <h3>🎯 Foco antes de jugar · bloquear notificaciones (No molestar)</h3>
+      <div class="vig ${focoOn ? "on" : ""}">
+        <div class="vig-top">
+          <div class="vig-dot"></div>
+          <div class="info">
+            <div class="name">${focoOn ? "🌙 No molestar activado" : "🔔 Notificaciones normales"}</div>
+            <div class="meta">${focoListo ? (focoOn ? "Solo prioridad (según tu configuración de No molestar) · MACRA recuerda el filtro que tenías" : "MACRA tiene permiso de No molestar; actívalo antes de jugar si quieres 0 notificaciones") : "Falta darle a MACRA acceso a «No molestar» (Ajustes de Android)"}</div>
+          </div>
+          ${focoListo
+            ? `<button class="vig-btn ${focoOn ? "off" : ""}" onclick="MacraAcciones.${focoOn ? "focoOff" : "focoOn"}()">${focoOn ? "Quitar" : "Activar"}</button>`
+            : `<button class="vig-btn" onclick="MacraAcciones.permisoFoco()">Dar permiso</button>`}
+        </div>
+        <div class="vig-extra">El <b>“bloqueo de notificaciones”</b> de X-Boost/Hypra, hecho con la API de Android: MACRA activa <b>No molestar (solo prioridad)</b> —qué llamadas/alarmas pasan depende de tu configuración— y al quitarlo deja el filtro <b>como estaba</b>. Algunas apps con permiso de interrupciones podrían seguir sonando; MACRA no bloquea llamadas ni enciende ahorro de batería.</div>
+      </div>
+    </div>`;
+
     return `
     ${cardVigilante()}
 
     <div class="hero">
-      <div class="tag" style="text-align:center">⚡ MACRA BOOSTER · PARA JUEGOS</div>
+      <div class="tag" style="text-align:center">⚡ MACRA HYPER BOOSTER · PARA JUEGOS</div>
       <div class="ring-wrap">
-        <button class="ring" onclick="MacraAcciones.boost()" aria-label="Boost ahora">
+        <button class="ring" onclick="MacraAcciones.boost()" aria-label="Hyper Boost ahora">
           <span class="rayo">⚡</span>
-          <span class="rtxt">BOOST</span>
-          <span class="rsub">Toca para acelerar</span>
+          <span class="rtxt">HYPER</span>
+          <span class="rsub">BOOST · toca para acelerar</span>
         </button>
-        <div class="gear-hint">RAM en uso ahora: <b style="color:#8ff0ff">${pct}%</b> · ${libre} MB libres</div>
+        <div class="gear-hint">RAM en uso ahora: <b style="color:#8ff0ff">${pct}%</b> · ${libre} MB libres${e && e.swapUsadoMb ? ` · RAM Plus ${e.swapUsadoMb} MB` : ""}</div>
       </div>
       <div class="tech">
         <div class="t ${animOff?'ok':''}"><div class="ti">🎞️</div><div class="tt">Animaciones</div><div class="ts">${anim===null?"—":(animOff?"en 0 ✅":"normales")}</div></div>
         <div class="t"><div class="ti">🧹</div><div class="tt">Apps 2º plano</div><div class="ts">solo las de fondo</div></div>
         <div class="t ok"><div class="ti">🚀</div><div class="tt">Caché MACRA</div><div class="ts">se limpia</div></div>
       </div>
-      <div class="fine" style="margin-top:10px;text-align:center">Un tap: revisa qué apps están de verdad en 2º plano y les pide cerrarse (no toca tu juego ni la app que estás usando), limpia la caché de MACRA y apaga las animaciones guardando antes las tuyas para restaurarlas tal cual. ${e && e.swapUsadoMb ? "RAM Plus en uso ahora: <b>" + e.swapUsadoMb + " MB</b>." : ""}</div>
+      <div class="fine" style="margin-top:10px;text-align:center">Un tap: detecta tu juego/app en primer plano y <b>no la toca</b>; solo les pide cerrarse a las apps de usuario que de verdad están en 2º plano, limpia la caché de MACRA, suelta memoria y apaga las animaciones guardando antes las tuyas para restaurarlas tal cual. ${e && e.swapUsadoMb ? "RAM Plus en uso ahora: <b>" + e.swapUsadoMb + " MB</b>." : ""}</div>
       <div class="row">
         <button class="btn ghost" onclick="MacraAcciones.restaurarAnim()">♻️ Restaurar animaciones</button>
         <button class="btn ghost" onclick="MacraAcciones.boost()">🔁 Re-boost</button>
       </div>
       <div class="state">
         Animaciones: <b>${anim===null?"—":(animOff?"apagadas ✅":"normales ("+anim+")")}</b> ·
-        Ajustes del sistema: <b>${escritura?"con permiso ✅":"sin permiso"}</b>
+        Ajustes del sistema: <b>${escritura?"con permiso ✅":"sin permiso"}</b> ·
+        Foco: <b>${focoOn ? "No molestar ✅" : "normal"}</b>
         ${ !escritura ? `<br><span style="color:#fde68a">Para que el boost apague animaciones: conecta el cel a la PC por USB una vez y corre <code>adb shell pm grant com.macra.mobile android.permission.WRITE_SECURE_SETTINGS</code>. Mientras tanto el boost sí cierra apps y limpia caché.</span>` : `` }
       </div>
     </div>
 
+    ${cardFoco}
+
     ${ r ? `<div class="card" style="border-color:#1f4d3a">
-      <h3>Resultado del último boost</h3>
+      <h3>Resultado del último Hyper Boost</h3>
       <div class="res" style="margin-top:0">
         <div class="box"><div class="k">RAM liberada</div><div class="v good">${r.liberadoMb} MB</div></div>
-        <div class="box"><div class="k">RAM ahora</div><div class="v">${r.ramAntesPct}% → ${r.ramDespuesPct}%</div></div>
+        <div class="box"><div class="k">RAM en uso</div><div class="v">${r.ramAntesPct}% → ${r.ramDespuesPct}%</div></div>
+        <div class="box"><div class="k">RAM libre</div><div class="v">${r.ramLibreAntesMb!=null ? r.ramLibreAntesMb + " → " : ""}${r.ramLibreMb} MB</div></div>
         <div class="box"><div class="k">Apps en 2º plano (pedí cerrar)</div><div class="v">${r.appsCerradas}</div></div>
         <div class="box"><div class="k">Animaciones</div><div class="v ${r.animacionesOk?'good':'warn'}">${r.animacionesOk?"apagadas":"sin permiso"}</div></div>
         <div class="box"><div class="k">Caché MACRA</div><div class="v">${r.cacheMb} MB</div></div>
-        <div class="box"><div class="k">Libre</div><div class="v">${r.ramLibreMb} MB</div></div>
         ${r.swapAntesMb!=null ? `<div class="box"><div class="k">RAM Plus (swap) en uso</div><div class="v">${r.swapAntesMb} → ${r.swapDespuesMb} MB</div></div>` : ``}
         <div class="box"><div class="k">Tiempo del boost</div><div class="v">${r.ms!=null ? (r.ms/1000).toFixed(1) + " s" : "—"}</div></div>
       </div>
-      <div class="fine">Apps revisadas: ${r.appsRevisadas||0} de usuario; tu juego/app visible (${r.appsProtegidas||0}) y las del sistema no se tocaron. Si tu cel tiene permiso de escritura de ajustes, tus animaciones quedaron guardadas para que “Restaurar animaciones” las deje como estaban.</div>
+      <div class="fine">${ r.appProtegida ? `Tu juego/app en primer plano fue <b>${esc(r.appProtegida)}</b>: no se tocó. ` : (r.deteccion==="procesos" ? "Sin permiso de uso: protección por procesos visibles, lanzador y teclado. " : "") }Apps revisadas: ${r.appsRevisadas||0} de usuario; ${r.appsProtegidas||0} protegidas (tu app visible, MACRA, lanzador/teclado); ${r.appsSistema||0} del sistema saltadas. Si tu cel tiene permiso de escritura de ajustes, tus animaciones quedaron guardadas para que “Restaurar animaciones” las deje como estaban.</div>
       <div class="fine">Android no deja que una app fuerce a otra a cerrarse por completo (eso solo con root o ADB): le pedimos al sistema que cierre las de segundo plano y muchas veces no libera RAM al instante. Para cierre forzado real conecta el cel a la PC por USB y usa el botón <b>“Boost Android”</b> de MACRA PC (el .exe): ahí sí se cierran de golpe.</div>
     </div>` : `` }
 
@@ -881,8 +952,9 @@
     return `
     <div class="card"><h3>Booster: cómo sacarle jugo</h3>
       <div class="tip"><b>1. Enciende el vigilante:</b> en Inicio o Booster toca <b>Activar</b> en “Vigilante en 2º plano”. MACRA cuida la RAM cada 30 s sin que abras la app, y si reinicias el cel se reactiva solo. En tu A07 ya tiene todos los permisos (notificaciones, uso y batería sin restricción), así que cuando está activo no muestra avisos de permisos. Si lo instalas en otro cel desde la PC, <b>Instalar APK por USB</b> los concede solos.</div>
-      <div class="tip"><b>2. Antes de jugar:</b> pestaña <b>🚀 Booster</b> → “Boost + Jugar” en tu juego, o “⚡ BOOST AHORA” y luego abres el juego. Eso le pide cerrar solo a las apps que de verdad están en segundo plano (no toca tu juego ni la app que estás usando), guarda tus animaciones y las deja en 0, limpia la caché de MACRA y te mide la RAM y la RAM Plus antes/después.</div>
+      <div class="tip"><b>2. Antes de jugar:</b> pestaña <b>🚀 Booster</b> → “Boost + Jugar” en tu juego, o “⚡ HYPER BOOST” y luego abres el juego. Eso detecta la app/juego en primer plano, le pide cerrar solo a las apps de usuario que de verdad están en segundo plano (no toca tu juego ni la app que estás usando), guarda tus animaciones y las deja en 0, limpia la caché de MACRA y te mide la RAM y la RAM Plus antes/después. Opcional: activa <b>🎯 Foco</b> (No molestar) antes de jugar; se quita con un toque y deja tu filtro como estaba.</div>
       <div class="tip"><b>2b. Sensi y botón según tu celular:</b> en <b>🎚️ Pro</b>, MACRA lee las pulgadas, el refresco (Hz) y el ancho real en dp de tu pantalla: con eso multiplica la base de cada juego (escala 0–200%, sin Francotirador ni Mira libre) y calcula el tamaño recomendado del botón de disparo. Luego lo afina con lo que entrenas. Son valores para copiarlos a mano en el juego.</div>
+      <div class="tip"><b>2c. 🎲 Sensi y botón aleatorios (nuevo en v2.0.0):</b> en <b>Pro → “🎲 Generar sensi y botón aleatorios”</b> MACRA arma una variante al azar para <b>cualquier celular</b>: usa las pulgadas, Hz y ancho reales de tu pantalla para variar la sensibilidad de cada juego (±5%) y el tamaño del botón de disparo (entre 42% y 68%, cerca del recomendado para tu pantalla). En <b>Free Fire</b> parte de la receta de la nueva actualización del TikTok de <b>@jonaxx.tiii</b>: <b>General 170 · Mira de Punto Rojo 80 · Mira 2x 191 · Mira 4x 179</b> (Mira Francotirador y Botón de Cámara 360° en 0; “las otras miras no sirven”) y la ajusta a tu pantalla. Cada toque da otra combinación; “Volver a la base de mi dispositivo” quita el azar. Se ve igual en el panel flotante (pestaña de sensibilidad) y el tamaño aleatorio se usa en el entrenamiento.</div>
       <div class="tip"><b>3. Quita lo que no usas:</b> en Apps filtra “Sin usar +30 días” y desinstala lo que ya no ocupas. Eso libera almacenamiento y evita que apps viejas se actualicen o corran en segundo plano.</div>
       <div class="tip"><b>4. Juegos (tips que sí sirven):</b> dentro del juego pon gráficos en <b>Estándar/Suave</b>, quita sombras y efectos, y elige <b>Alto o 60 FPS</b>; activa <b>No molestar</b> antes de jugar; <b>no juegues mientras carga</b> y quita la funda. El calor afecta los FPS: en la prueba con Free Fire Max la batería llegó a <b>38.4 °C</b>. <i>Los ajustes de gráficos y “No molestar” son recomendaciones generales; en la prueba solo se midió la temperatura y el turbo de la sección del Booster.</i></div>
       <div class="tip"><b>5. Memoria virtual (RAM Plus):</b> en la prueba el A07 tenía <b>2.88 GB de swap/ZRAM</b> en uso con solo ~300 MB de RAM libre (dato de <code>dumpsys meminfo</code>). Ve a <b>Ajustes → Cuidado del dispositivo → Memoria → RAM Plus → Desactivado</b> y reinicia. Es una recomendación general; no se midió cuánto cambia en este celular.</div>
@@ -913,6 +985,20 @@
       <div class="tip warn"><b>“Liberar memoria” a cada rato:</b> Android ya cierra apps solo cuando necesita RAM. Hacerlo seguido gasta más batería (las apps se reabren). Úsalo antes de jugar o deja el vigilante en intervalos de 30 s.</div>
     </div>
 
+    <div class="card"><h3>🧪 Los videos nuevos (Hypra, X-Boost, Shizuku, AxManager): qué sí tomó MACRA</h3>
+      <div class="fine">Resumen de lo que muestran los videos que mandaste. MACRA copia lo que se puede hacer sin root ni permisos raros y te dice con claridad lo que no.</div>
+      <div class="tip"><b>Hypra – For Gamers (reel de Instagram):</b> muestra un “Hyper Mode” que prioriza rendimiento, pausa apps de fondo antes de lanzar el juego, un panel flotante <i>Command Center</i> con stats (Clarity/Endurance, Audio v2) y perfiles de sonido. <b>En MACRA:</b> ⚡ Hyper Boost (detecta tu juego en primer plano y no lo toca, pide cerrar solo apps de usuario en 2º plano, guarda/restaura animaciones y mide RAM y RAM Plus), <b>🎯 Foco</b> = No molestar (bloqueo de notificaciones real, se revierte al quitarlo) y el panel flotante con RAM, RAM Plus, Hz y batería. <b>No hace:</b> “Sound boosting” ni inyectar toques/macros; Hypra usa permisos y funciones que MACRA no pide.</div>
+      <div class="tip"><b>Game Space X-Boost (YouTube: “Nuevo Lanzador de Juegos”):</b> X-Boost con modo Performance, limpieza de RAM y bloqueo de notificaciones; ajustes de GPU (texturas “Speed First”), optimización táctil, aceleración de red y panel X-ARENA con FPS/CPU/temperatura y grabación. <b>En MACRA:</b> lo de RAM, notificaciones y panel flotante sí (sin FPS reales del juego: Android no los da a apps normales); <b>no hace:</b> filtrar texturas, “acelerar la red”, grabar pantalla ni bloquear llamadas entrantes. Los ajustes de GPU/red de esos videos dependen de root, Shizuku o del propio juego.</div>
+      <div class="tip"><b>App con Shizuku (YouTube: “Optimiza cualquier juego”):</b> modos de optimización, motor OpenGL/Vulkan, API gráfica, Hz y DPI por app, cerrar apps, limpiar caché, programar optimizaciones y desinstalar apps de sistema. <b>En MACRA:</b> boost, caché propia, foco y desinstalar apps de usuario; <b>no hace:</b> cambiar el motor gráfico, el DPI, los Hz por app ni desinstalar apps del sistema: eso pide Shizuku/ADB/root. Si quieres Hz o DPI por app, usa esa app con Shizuku o los ajustes del celular. Para cierre forzado real y turbo de resolución/FPS, MACRA PC por USB (botón “Boost Android”).</div>
+      <div class="tip"><b>AxManager: Void RAM, Tactil Pro y Game Scale (YouTube: “¿Tu Android se TRABA al JUGAR?”):</b> módulos sin root que liberan RAM, ajustan respuesta táctil/animaciones/refresco y reducen la resolución de juegos compatibles. <b>En MACRA:</b> RAM/animaciones/refresco (te lleva a Ajustes de pantalla para que subas los Hz) y el entrenamiento táctil para afinar sensi y botón; <b>no hace:</b> bajar la resolución interna del juego. Eso ya lo hace el turbo de MACRA PC con ADB o Game Booster en Samsung. Los resultados de esos videos dependen del celular; MACRA no promete FPS.</div>
+      <div class="row">
+        <button class="btn ghost" onclick="MacraAcciones.abrir('https://youtu.be/1rnrT-k41oQ')">▶ X-Boost</button>
+        <button class="btn ghost" onclick="MacraAcciones.abrir('https://youtu.be/peuT0VYdPa4')">▶ Shizuku</button>
+        <button class="btn ghost" onclick="MacraAcciones.abrir('https://youtu.be/nOSZtEgdeQ4')">▶ AxManager</button>
+      </div>
+      <div class="fine">MACRA no cambia ajustes del juego, DPI, resolución ni Hz por app; no es aimbot/hack ni pide accesibilidad.</div>
+    </div>
+
     <div class="card"><h3>iPhone (iOS)</h3>
       <div class="tip"><b>iOS no permite</b> que una app vea o desinstale otras apps: es regla de Apple. Para limpiar espacio en iPhone ve a <b>Ajustes → General → Almacenamiento del iPhone</b> y elimina apps que no usas o “Descargar” las que quieras conservar. MACRA Mobile en iPhone funciona como guía y asistente, sin borrar apps por ti.</div>
     </div>`;
@@ -926,6 +1012,31 @@
     cod: { nombre:"Call of Duty Mobile", campos:[["Estándar",190],["Punto rojo",180],["Mira 2x",160],["Mira 3x",150],["Mira 4x",130]] },
     generico: { nombre:"Otro juego", campos:[["General",190],["Mira",170],["Mira 2x",150]] }
   };
+  // Rangos para la variante ALEATORIA (sirven para cualquier dispositivo: se multiplican por
+  // el factor de su pantalla/refresco y se limitan a 20–200%). Free Fire usa la receta de la
+  // nueva actualización del TikTok @jonaxx.tiii: General 170 · Punto rojo 80 · Mira 2x 191 ·
+  // Mira 4x 179 (sin Francotirador ni Botón de Cámara 360°, que en el video quedan en 0).
+  const RANGOS_ALE = {
+    freefire: { nota:"Nueva actualización · TikTok @jonaxx.tiii (170/80/191/179)", campos:[["General",165,175],["Punto rojo",76,84],["Mira 2x",182,196],["Mira 4x",170,186]] },
+    pubg: { nota:"Base PUBG/BGMI ±5%", campos:[["Punto rojo",181,200],["Mira 2x",162,179],["Mira 3x",143,158],["Mira 4x",124,137],["Mira 6x",95,105]] },
+    cod: { nota:"Base COD Mobile ±5%", campos:[["Estándar",181,200],["Punto rojo",171,189],["Mira 2x",152,168],["Mira 3x",143,158],["Mira 4x",124,137]] },
+    generico: { nota:"Base otro juego ±5%", campos:[["General",181,200],["Mira",162,179],["Mira 2x",143,158]] }
+  };
+  function aleatorioEntero(a, b){ return a + Math.floor(Math.random() * (b - a + 1)); }
+  // Genera una variante aleatoria de sensi (todos los juegos) y del boton de disparo para ESTE
+  // dispositivo (o cualquier otro: usa sus pulgadas/Hz/ancho reales). El boton varia ±2 puntos
+  // alrededor del recomendado por pantalla y se limita a 42–68%.
+  function generarAleatorio(info){
+    const d = dispInfo(info);
+    const juegos = {};
+    Object.keys(JUEGOS).forEach(k=>{
+      const r = RANGOS_ALE[k] || RANGOS_ALE.generico;
+      juegos[k] = r.campos.map(c => Math.round(clamp(aleatorioEntero(c[1], c[2]) * d.factor, 20, 200)));
+    });
+    const boton = Math.round(clamp(d.boton + aleatorioEntero(-2, 2), 42, 68));
+    const id = "A-" + aleatorioEntero(1000, 9999);
+    return { id, ts: Date.now(), boton, juegos, modelo: d.modelo, factor: d.factor, receta: RANGOS_ALE.freefire.nota };
+  }
   let T = null;
   function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
   function promedio(ses, k){ const v = ses.map(s=>Number(s[k])).filter(x=>isFinite(x) && x>0); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : 0; }
@@ -977,7 +1088,8 @@
     const disp = dispInfo(info);
     const tamIni = tamEfectivo(cfgD, info);
     const base = { n, confianza: n===0 ? "Sin medir" : (n===1 ? "Inicial (1 sesión)" : (n<4 ? "Afinado ("+n+" sesiones)" : "Estable ("+n+" sesiones)")),
-      ajuste:0, tamano:tamIni, factorDisp:disp.factor, tamDisp:disp.boton, dispositivo:disp.modelo, reaccionMs:0, precisionPx:0, trackingPx:0, muestraHz:0, fuegoTps:0, multitouch:false, notas:[] };
+      ajuste:0, tamano:tamIni, factorDisp:disp.factor, tamDisp:disp.boton, dispositivo:disp.modelo, reaccionMs:0, precisionPx:0, trackingPx:0, muestraHz:0, fuegoTps:0, multitouch:false,
+      aleatorioId: (cfgD.aleatorio && cfgD.aleatorio.id) || "", notas:[] };
     if(!n){
       base.notas.push("Aún no hay sesiones: estos valores son la base para tu dispositivo (" + disp.pulgadas + "\" · " + Math.round(disp.refrescoHz) + " Hz). Haz el entrenamiento 1 o 2 veces y se ajustan a tu toque.");
       return base;
@@ -1023,15 +1135,17 @@
   }
 
   // Sensibilidad perfecta: base del juego (0-200 %) x factor del dispositivo x ajuste del perfil.
+  // Si hay una variante aleatoria guardada para este juego, usa esos valores (marcados 🎲).
   function sensPerfecta(perfil, cfg){
     const juego = JUEGOS[cfg.juego] || JUEGOS.freefire;
     const f = Number(perfil.factorDisp) || 1;
-    const vals = juego.campos.map(([nom, b]) => {
+    const ale = (cfg && cfg.aleatorio && cfg.aleatorio.juegos && Array.isArray(cfg.aleatorio.juegos[cfg.juego])) ? cfg.aleatorio.juegos[cfg.juego] : null;
+    const vals = juego.campos.map(([nom, b], i) => {
       const bd = Math.round(clamp(b * f, 20, 200));
-      const v = Math.round(clamp(b * f * (1 + perfil.ajuste / 100), 20, 200));
+      const v = (ale && ale[i] != null) ? Math.round(clamp(Number(ale[i]), 20, 200)) : Math.round(clamp(b * f * (1 + perfil.ajuste / 100), 20, 200));
       return [nom, bd, v];
     });
-    return { juego, vals };
+    return { juego, vals, aleatorio: !!ale, id: ale ? String((cfg.aleatorio && cfg.aleatorio.id) || "") : "" };
   }
 
   function vistaPro(){
@@ -1045,7 +1159,12 @@
     const perfil = calcularPerfil(ses, info, cfg);
     const sp = sensPerfecta(perfil, cfg);
     const juego = sp.juego, vals = sp.vals;
-    const delta = (v, b) => v===b ? "base de tu dispositivo" : (v>b ? "+"+(v-b)+" (subir)" : (v-b)+" (bajar)");
+    const ale = (cfg.aleatorio && cfg.aleatorio.juegos) ? cfg.aleatorio : null;
+    const esAleJuego = !!sp.aleatorio;
+    const esAleBoton = !!ale && !tamAutoOn && Number(cfg.tamano) === Number(ale.boton);
+    const delta = (v, b) => esAleJuego
+      ? (v===b ? "🎲 igual a la base" : "🎲 " + (v>b?"+":"") + (v-b) + " vs base")
+      : (v===b ? "base de tu dispositivo" : (v>b ? "+"+(v-b)+" (subir)" : (v-b)+" (bajar)"));
     const tabla = vals.map(([nom, b, v]) => `<tr><td>${esc(nom)}</td><td class="peso">${v}%</td><td><small>${delta(v,b)}</small></td></tr>`).join("");
     const tiles = vals.map(([nom, b, v]) => `<div class="t ok"><div class="ti" style="font-size:22px;font-weight:900;color:#7fe9ff">${v}%</div><div class="tt">${esc(nom)}</div><div class="ts">${delta(v,b)}</div></div>`).join("");
     const pxFire = tamPreview(cfg, info);
@@ -1060,17 +1179,42 @@
         <div class="t ok"><div class="ti">📐</div><div class="tt">Pantalla</div><div class="ts">${disp.pulgadas}" · ${disp.anchoPx}×${disp.altoPx}</div></div>
         <div class="t ok"><div class="ti">🔄</div><div class="tt">Refresco</div><div class="ts">${Math.round(disp.refrescoHz)} Hz</div></div>
         <div class="t ok"><div class="ti">🎯</div><div class="tt">Factor sensi</div><div class="ts">×${disp.factor.toFixed(3)}</div></div>
-        <div class="t ok"><div class="ti">🔫</div><div class="tt">Botón disparo</div><div class="ts">${disp.boton}%${tamAutoOn ? " (auto)" : ""}</div></div>
+        <div class="t ok"><div class="ti">🔫</div><div class="tt">Botón disparo</div><div class="ts">${disp.boton}%${tamAutoOn ? " (auto)" : (esAleBoton ? " (🎲 aleatorio)" : " (manual)")}</div></div>
       </div>
       <div class="fine" style="margin-top:8px"><b>${esc(disp.modelo)}</b> · Android ${esc(disp.android)}${disp.soc ? " · " + esc(disp.soc) : ""} · ${disp.nucleos} núcleos${disp.ramTotalMb ? " · " + (disp.ramTotalMb/1024).toFixed(1) + " GB RAM" : ""} · ancho real ${disp.anchoDp} dp.<br>
       La sensibilidad de cada juego se multiplica por el factor de tu pantalla y refresco (pantalla chica o 90/120 Hz = un poco más; grande = un poco menos) y luego por tu ajuste de entrenamiento. El botón de disparo parte de <b>${disp.boton}%</b> según el ancho real de tu pantalla y también se afina con tus sesiones.</div>
-      <button class="btn ghost" style="margin-top:8px" onclick="MacraAcciones.usarDispositivo()">📱 Generar para mi dispositivo</button>
-      <div class="fine">Son valores para copiar a mano en tu juego: MACRA no cambia los ajustes del juego ni el DPI del celular.</div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn primary" onclick="MacraAcciones.aleatorio()">🎲 ${ale ? "Otra combinación aleatoria" : "Generar sensi y botón aleatorios"}</button>
+        ${ale
+          ? `<button class="btn ghost" onclick="MacraAcciones.usarDispositivo()">📱 Volver a la base de mi dispositivo</button>`
+          : `<button class="btn ghost" onclick="MacraAcciones.usarDispositivo()">📱 Generar para mi dispositivo</button>`}
+      </div>
+      <div class="fine">${ale ? `Ahora ves la <b>variante aleatoria #${esc(ale.id)}</b>: sirve para probar otra combinación; el botón aleatorio quedó en <b>${ale.boton}%</b>${tamAutoOn ? " (pero ahora usas el automático de tu pantalla)" : ""}.` : "🎲 <b>Aleatorio:</b> genera una variante al azar para tu dispositivo (funciona en cualquier celular porque usa sus pulgadas, Hz y ancho reales): sensi y botón nuevos en un toque."} Son valores para copiar a mano en tu juego: MACRA no cambia los ajustes del juego ni el DPI del celular.</div>
+    </div>`;
+
+    const recetaVid = [170, 80, 191, 179];
+    const recetaNombres = ["General", "Mira de Punto Rojo", "Mira 2x", "Mira 4x"];
+    const ffBase = recetaNombres.map((n, i) => [n, recetaVid[i], Math.round(clamp(recetaVid[i] * disp.factor, 20, 200))]);
+    const cardTikTok = `<div class="card">
+      <h3>🆕 Receta de la nueva actualización (TikTok @jonaxx.tiii)</h3>
+      <div class="fine">En el video “Cómo crear tu sensibilidad en la nueva actualización” de Free Fire, la configuración queda así: <b>General 170 · Mira de Punto Rojo 80 · Mira 2x 191 · Mira 4x 179</b>; Mira Francotirador y Botón de Cámara 360° en <b>0</b> (“las otras miras que ves no sirven”). MACRA usa esa receta como base del modo aleatorio de Free Fire y la ajusta con el factor de tu pantalla:</div>
+      <table class="tabla">
+        <tr><th>Mira</th><th>En el video</th><th>Para tu dispositivo</th></tr>
+        ${ffBase.map(([n, vid, aj]) => `<tr><td>${esc(n)}</td><td>${vid}%</td><td class="peso">${aj}%</td></tr>`).join("")}
+      </table>
+      <div class="tip" style="margin-top:8px"><b>Tip del video:</b> también recomienda subir la <b>tasa de actualización</b> de la pantalla (en iPhone aparece como <b>Ciclos/ProMotion</b>). En tu cel: <b>${Math.round(disp.refrescoHz)} Hz</b>. MACRA no cambia eso por ti: ábrelo y elige la más alta que aguante tu batería.</div>
+      <div class="row">
+        <button class="btn ghost" onclick="MacraAcciones.abrirAjustesPantalla()">🖥️ Abrir ajustes de pantalla</button>
+        <button class="btn ghost" onclick="MacraAcciones.proJuego('freefire');MacraAcciones.aleatorio()">🎲 Probar receta aleatoria</button>
+      </div>
+      <div class="fine">Valores de referencia para copiar a mano. No es aimbot/hack y MACRA no cambia los ajustes del juego ni el DPI.</div>
     </div>`;
 
     const cardSens = `<div class="card" id="cardSens">
       <h3>🎚️ Sensibilidad perfecta para tu dispositivo (escala 0–200%)</h3>
-      <div class="fine">Generada con tu dispositivo + tus últimas sesiones. <b>Sin Francotirador ni Mira libre (cámara)</b>: solo las miras que usas al disparar. Toca un juego para ver su tabla (se ajusta con lo que vayas entrenando).</div>
+      <div class="fine">${esAleJuego
+        ? `🎲 <b>Variante aleatoria #${esc(sp.id)}</b> para ${esc(juego.nombre)}: ${cfg.juego==="freefire" ? "receta de la nueva actualización (TikTok @jonaxx.tiii: 170/80/191/179)" : "su base"} × factor de tu pantalla × azar (±5%), limitada a 20–200%. No usa tu ajuste de entrenamiento: es para probar otra combinación.`
+        : `Generada con tu dispositivo + tus últimas sesiones. <b>Sin Francotirador ni Mira libre (cámara)</b>: solo las miras que usas al disparar. Toca un juego para ver su tabla (se ajusta con lo que vayas entrenando).`}</div>
       <div class="chips">${Object.keys(JUEGOS).map(k=>`<button class="chip ${cfg.juego===k?"on":""}" onclick="MacraAcciones.proJuego('${k}')">${JUEGOS[k].nombre}</button>`).join("")}</div>
       <div class="tech">${tiles}</div>
       <table class="tabla">
@@ -1078,7 +1222,11 @@
         ${tabla}
       </table>
       <div class="fine" style="margin-top:8px">Copia cada valor tal cual en tu juego (hasta 200%). Si tu juego solo llega a 100, pon la mitad del valor mostrado (ej. 190% → 95). Si la mira se pasa, baja 5–10; si te cuesta girar, sube 5–10. MACRA no cambia los ajustes del juego por ti.</div>
-      ${perfil.notas.length ? `<div class="tip" style="margin-top:8px">${perfil.notas.map(n=>"• "+esc(n)).join("<br>")}</div>` : ""}
+      ${perfil.notas.length && !esAleJuego ? `<div class="tip" style="margin-top:8px">${perfil.notas.map(n=>"• "+esc(n)).join("<br>")}</div>` : ""}
+      <div class="row" style="margin-top:8px">
+        <button class="btn ghost" onclick="MacraAcciones.aleatorio()">🎲 ${esAleJuego ? "Otra combinación aleatoria" : "Generar aleatorio"}</button>
+        ${ale ? `<button class="btn ghost" onclick="MacraAcciones.quitarAleatorio()">♻️ Quitar aleatorio</button>` : ""}
+      </div>
       <button class="btn ghost" style="margin-top:8px" onclick="MacraAcciones.setTab('entreno')">🎯 Ir a Entrenamiento</button>
     </div>`;
 
@@ -1089,7 +1237,7 @@
         <div class="cp-fire" id="cpFire" style="width:${pxFire}px;height:${pxFire}px;opacity:${(Number(cfg.opacidad)/100).toFixed(2)};${ladoFire}">DISPARO</div>
       </div>
       <div class="fine">Vista previa dentro de MACRA. En el juego se logra en <b>Personalizar HUD / Diseño de controles</b>: mismo tamaño y lado, con opacidad media para que no te tape la mira.</div>
-      <div class="cfg-row"><span>Tamaño del botón${tamAutoOn ? " (auto según tu dispositivo)" : ""}</span><b id="lblTam">${tamEf}%</b></div>
+      <div class="cfg-row"><span>Tamaño del botón${tamAutoOn ? " (auto según tu dispositivo)" : (esAleBoton ? " (🎲 aleatorio)" : " (manual)")}</span><b id="lblTam">${tamEf}%</b></div>
       <input type="range" min="40" max="70" step="1" value="${tamEf}" oninput="MacraAcciones.proCfgLive('tamano', this.value)">
       <div class="cfg-row"><span>Opacidad</span><b id="lblOp">${cfg.opacidad}%</b></div>
       <input type="range" min="40" max="100" step="5" value="${cfg.opacidad}" oninput="MacraAcciones.proCfgLive('opacidad', this.value)">
@@ -1102,8 +1250,10 @@
       <div class="chips" style="margin-bottom:4px">
         ${["2","3","4"].map(d=>`<button class="chip ${String(cfg.dedos)===d?"on":""}" onclick="MacraAcciones.proDedos('${d}')">${d} dedos</button>`).join("")}
       </div>
-      <div class="fine">Recomendado para tu perfil: botón al <b>${perfil.tamano}%</b>${perfil.n>=2 ? "" : " (se afina después de 2 sesiones)"}. ${cfg.dedos==="2" ? "2 dedos: un pulgar mueve y el otro dispara." : (cfg.dedos==="3" ? "3 dedos: dos pulgares y un índice para disparar o mirar." : "4 dedos: dos pulgares y dos índices; el botón puede ser más chico.")}</div>
-      ${perfil.n >= 2 && perfil.tamano !== Number(tamEf) ? `<button class="btn ghost" onclick="MacraAcciones.aplicarTamano(${perfil.tamano})">Usar tamaño recomendado (${perfil.tamano}%)</button>` : ""}
+      <div class="fine">Recomendado para tu perfil: botón al <b>${perfil.tamano}%</b>${perfil.n>=2 ? "" : " (se afina después de 2 sesiones)"}.${ale ? ` En la variante aleatoria <b>#${esc(ale.id)}</b> el botón va al <b>${ale.boton}%</b>.` : ""} ${cfg.dedos==="2" ? "2 dedos: un pulgar mueve y el otro dispara." : (cfg.dedos==="3" ? "3 dedos: dos pulgares y un índice para disparar o mirar." : "4 dedos: dos pulgares y dos índices; el botón puede ser más chico.")}</div>
+      ${ale
+        ? (Number(tamEf) !== Number(ale.boton) ? `<button class="btn ghost" onclick="MacraAcciones.aplicarTamano(${ale.boton})">🎲 Volver al botón de la variante (${ale.boton}%)</button>` : "")
+        : (perfil.n >= 2 && perfil.tamano !== Number(tamEf) ? `<button class="btn ghost" onclick="MacraAcciones.aplicarTamano(${perfil.tamano})">Usar tamaño recomendado (${perfil.tamano}%)</button>` : "")}
       ${!tamAutoOn ? `<button class="btn ghost" onclick="MacraAcciones.tamAuto()">📱 Volver al tamaño automático de mi dispositivo (${disp.boton}%)</button>` : ""}
       <button class="btn primary" onclick="MacraAcciones.iniciarTest('fire')">🔫 Practicar disparo con este botón</button>
       <div class="tip" style="margin-top:8px"><b>Honesto:</b> esto no es aimbot ni hack. MACRA no puede (ni debe) meter dedos virtuales en el juego, leer su memoria ni bajarle el retroceso. Lo que sí hace: medir tu toque, decirte qué sensibilidad y qué tamaño de botón te conviene, y entrenarte para que tu pulgar responda.</div>
@@ -1147,6 +1297,7 @@
     </div>
     ${cardDisp}
     ${cardSens}
+    ${cardTikTok}
     ${cardDisparo}
     ${cardPanel}
     ${cardHist}`;

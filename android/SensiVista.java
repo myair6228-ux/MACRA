@@ -59,6 +59,8 @@ public class SensiVista extends View {
             try { sesiones = new JSONArray(sp.getString("sesiones", "[]")); } catch (Throwable t) { sesiones = new JSONArray(); }
             JSONObject cfg;
             try { cfg = new JSONObject(sp.getString("cfg", "{}")); } catch (Throwable t) { cfg = new JSONObject(); }
+            // El perfil debe mirar la variante aleatoria del juego que se esta mostrando.
+            cfg.put("juego", juego);
             disp = SensiCalc.dispositivo(ctx());
             perfil = SensiCalc.perfil(sesiones, cfg, disp);
         } catch (Throwable t) {
@@ -146,8 +148,15 @@ public class SensiVista extends View {
         // estado del perfil
         int n = perfil.optInt("n", 0);
         int ajuste = perfil.optInt("ajuste", 0);
-        textos(c, n + (n == 1 ? " sesión" : " sesiones") + " · ajuste " + (ajuste > 0 ? "+" : "") + ajuste + "% · escala 0–200%",
-                cx, dp(58), 10.5f, 0xFFFFE08A, true);
+        String idAle = perfil.optString("aleatorioId", "");
+        String estado = n + (n == 1 ? " sesión" : " sesiones") + " · ajuste " + (ajuste > 0 ? "+" : "") + ajuste + "% · escala 0–200%"
+                + (idAle.length() > 0 ? " · ALEATORIO #" + idAle : "");
+        pt.setTextAlign(Paint.Align.CENTER);
+        pt.setTypeface(bold);
+        pt.setTextSize(10.5f * den);
+        while (pt.measureText(estado) > w - dp(12) && pt.getTextSize() > 7.5f * den) pt.setTextSize(pt.getTextSize() - 0.5f);
+        pt.setColor(0xFFFFE08A);
+        c.drawText(estado, cx, dp(58), pt);
 
         // chips de juego
         float gap = dp(4);
@@ -223,7 +232,8 @@ public class SensiVista extends View {
 
         // nota
         String nota = "Copia estos valores tal cual en tu juego (hasta 200%). Sin Francotirador ni Mira libre (cámara). Si tu juego solo llega a 100, usa la mitad (ej. 190% → 95).";
-        if (n == 0) nota = "Aún no hay sesiones: estos son valores base. Entrena para afinarlos. " + nota;
+        if (idAle.length() > 0) nota = "Variante aleatoria #" + idAle + " para tu dispositivo. " + nota;
+        else if (n == 0) nota = "Aún no hay sesiones: estos son valores base. Entrena para afinarlos. " + nota;
         float notaY = y + dp(8);
         parrafo(c, nota, cx, notaY, w - dp(12), 10f, 0xFF9FC3FF, false, dp(14));
 
@@ -259,6 +269,7 @@ public class SensiVista extends View {
                 if (!k.equals(juego)) {
                     juego = k;
                     if (listener != null) listener.alElegirJuego(k);
+                    cargarDatos();
                     invalidate();
                 }
                 return true;
