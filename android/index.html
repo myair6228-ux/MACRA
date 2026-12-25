@@ -517,7 +517,7 @@
           cargarEstado(false);
           S.ocupado = false;
           pintar();
-          toast(r.error ? ("No se pudo: " + r.error) : ("⚡ Boost aplicado: revisé " + r.appsCerradas + " apps en 2º plano" + (r.animacionesOk?" y apagué animaciones":"") + (r.liberadoMb>0 ? (", liberé " + r.liberadoMb + " MB") : "")));
+          toast(r.error ? ("No se pudo: " + r.error) : ("⚡ Boost listo: " + r.appsCerradas + " apps en 2º plano" + (r.animacionesOk?" · animaciones en 0":"") + (r.liberadoMb>0 ? (" · " + r.liberadoMb + " MB libres") : "")));
         }catch(e){ S.ocupado=false; toast("Error en boost: " + e); }
       }, 120);
     },
@@ -543,7 +543,7 @@
         const r = JSON.parse(nat.restaurarAnimaciones());
         S.estadoBooster = JSON.parse(nat.estadoBooster());
         pintar();
-        toast(r.ok ? "♻️ Animaciones restauradas a lo normal" : "No tengo permiso para cambiar animaciones (conecta por USB y concede WRITE_SECURE_SETTINGS)");
+        toast(r.ok ? "♻️ Animaciones restauradas a como estaban antes del boost" : "No tengo permiso para cambiar animaciones (conecta por USB y concede WRITE_SECURE_SETTINGS)");
       }catch(e){ toast("Error: " + e); }
     },
 
@@ -574,15 +574,30 @@
     proJuego(j){ if(!S.pro) return; S.pro.cfg.juego = j; guardarCfgPro(); pintar(); },
     proDisparo(l){ if(!S.pro) return; S.pro.cfg.disparo = l; guardarCfgPro(); pintar(); },
     proDedos(d){ if(!S.pro) return; S.pro.cfg.dedos = String(d); guardarCfgPro(); pintar(); },
-    aplicarTamano(v){ if(!S.pro) return; S.pro.cfg.tamano = Number(v); guardarCfgPro(); pintar(); },
+    aplicarTamano(v){ if(!S.pro) return; S.pro.cfg.tamano = Number(v); S.pro.cfg.tamanoAuto = false; guardarCfgPro(); pintar(); },
+    tamAuto(){
+      if(!S.pro) return;
+      S.pro.cfg.tamanoAuto = true; guardarCfgPro(); pintar();
+      const d = dispInfo((S.pro && S.pro.info) || {});
+      toast("📱 Botón de disparo automático según tu dispositivo: " + d.boton + "% (" + d.pulgadas + "\" · " + Math.round(d.refrescoHz) + " Hz)");
+    },
+    usarDispositivo(){
+      if(!S.pro) return;
+      const d = dispInfo((S.pro && S.pro.info) || {});
+      S.pro.cfg.tamanoAuto = true; guardarCfgPro(); pintar();
+      const p = calcularPerfil(S.pro.sesiones || [], S.pro.info || {}, S.pro.cfg);
+      const sp = sensPerfecta(p, S.pro.cfg);
+      toast("📱 Generado para " + d.modelo + ": sensi ×" + d.factor + " (ej. " + sp.vals[0][0] + " " + sp.vals[0][2] + "%) · botón " + d.boton + "%");
+    },
     proCfgLive(k, v){
       if(!S.pro) return;
       const cfg = S.pro.cfg; cfg[k] = Number(v);
+      if(k==="tamano") cfg.tamanoAuto = false;
       guardarCfgPro();
       const lbl = document.getElementById(k==="tamano" ? "lblTam" : "lblOp");
       if(lbl) lbl.textContent = cfg[k] + "%";
       const fire = document.getElementById("cpFire");
-      if(fire && k==="tamano"){ const px = tamPreview(cfg); fire.style.width = px+"px"; fire.style.height = px+"px"; }
+      if(fire && k==="tamano"){ const px = tamPreview(cfg, (S.pro && S.pro.info) || {}); fire.style.width = px+"px"; fire.style.height = px+"px"; }
       if(fire && k==="opacidad"){ fire.style.opacity = (Number(cfg.opacidad)/100).toFixed(2); }
     },
     iniciarTest(tipo){ iniciarTest(tipo); },
@@ -798,10 +813,10 @@
       </div>
       <div class="tech">
         <div class="t ${animOff?'ok':''}"><div class="ti">🎞️</div><div class="tt">Animaciones</div><div class="ts">${anim===null?"—":(animOff?"en 0 ✅":"normales")}</div></div>
-        <div class="t"><div class="ti">🧹</div><div class="tt">Apps 2º plano</div><div class="ts">pide cierre</div></div>
+        <div class="t"><div class="ti">🧹</div><div class="tt">Apps 2º plano</div><div class="ts">solo las de fondo</div></div>
         <div class="t ok"><div class="ti">🚀</div><div class="tt">Caché MACRA</div><div class="ts">se limpia</div></div>
       </div>
-      <div class="fine" style="margin-top:10px;text-align:center">Un tap: pide cerrar apps en 2º plano, limpia la caché de MACRA y apaga las animaciones del sistema antes de jugar.</div>
+      <div class="fine" style="margin-top:10px;text-align:center">Un tap: revisa qué apps están de verdad en 2º plano y les pide cerrarse (no toca tu juego ni la app que estás usando), limpia la caché de MACRA y apaga las animaciones guardando antes las tuyas para restaurarlas tal cual. ${e && e.swapUsadoMb ? "RAM Plus en uso ahora: <b>" + e.swapUsadoMb + " MB</b>." : ""}</div>
       <div class="row">
         <button class="btn ghost" onclick="MacraAcciones.restaurarAnim()">♻️ Restaurar animaciones</button>
         <button class="btn ghost" onclick="MacraAcciones.boost()">🔁 Re-boost</button>
@@ -818,11 +833,14 @@
       <div class="res" style="margin-top:0">
         <div class="box"><div class="k">RAM liberada</div><div class="v good">${r.liberadoMb} MB</div></div>
         <div class="box"><div class="k">RAM ahora</div><div class="v">${r.ramAntesPct}% → ${r.ramDespuesPct}%</div></div>
-        <div class="box"><div class="k">Apps revisadas en 2º plano</div><div class="v">${r.appsCerradas}</div></div>
+        <div class="box"><div class="k">Apps en 2º plano (pedí cerrar)</div><div class="v">${r.appsCerradas}</div></div>
         <div class="box"><div class="k">Animaciones</div><div class="v ${r.animacionesOk?'good':'warn'}">${r.animacionesOk?"apagadas":"sin permiso"}</div></div>
         <div class="box"><div class="k">Caché MACRA</div><div class="v">${r.cacheMb} MB</div></div>
         <div class="box"><div class="k">Libre</div><div class="v">${r.ramLibreMb} MB</div></div>
+        ${r.swapAntesMb!=null ? `<div class="box"><div class="k">RAM Plus (swap) en uso</div><div class="v">${r.swapAntesMb} → ${r.swapDespuesMb} MB</div></div>` : ``}
+        <div class="box"><div class="k">Tiempo del boost</div><div class="v">${r.ms!=null ? (r.ms/1000).toFixed(1) + " s" : "—"}</div></div>
       </div>
+      <div class="fine">Apps revisadas: ${r.appsRevisadas||0} de usuario; tu juego/app visible (${r.appsProtegidas||0}) y las del sistema no se tocaron. Si tu cel tiene permiso de escritura de ajustes, tus animaciones quedaron guardadas para que “Restaurar animaciones” las deje como estaban.</div>
       <div class="fine">Android no deja que una app fuerce a otra a cerrarse por completo (eso solo con root o ADB): le pedimos al sistema que cierre las de segundo plano y muchas veces no libera RAM al instante. Para cierre forzado real conecta el cel a la PC por USB y usa el botón <b>“Boost Android”</b> de MACRA PC (el .exe): ahí sí se cierran de golpe.</div>
     </div>` : `` }
 
@@ -863,7 +881,8 @@
     return `
     <div class="card"><h3>Booster: cómo sacarle jugo</h3>
       <div class="tip"><b>1. Enciende el vigilante:</b> en Inicio o Booster toca <b>Activar</b> en “Vigilante en 2º plano”. MACRA cuida la RAM cada 30 s sin que abras la app, y si reinicias el cel se reactiva solo. En tu A07 ya tiene todos los permisos (notificaciones, uso y batería sin restricción), así que cuando está activo no muestra avisos de permisos. Si lo instalas en otro cel desde la PC, <b>Instalar APK por USB</b> los concede solos.</div>
-      <div class="tip"><b>2. Antes de jugar:</b> pestaña <b>🚀 Booster</b> → “Boost + Jugar” en tu juego, o “⚡ BOOST AHORA” y luego abres el juego. Eso cierra apps en segundo plano, apaga animaciones y limpia caché de MACRA.</div>
+      <div class="tip"><b>2. Antes de jugar:</b> pestaña <b>🚀 Booster</b> → “Boost + Jugar” en tu juego, o “⚡ BOOST AHORA” y luego abres el juego. Eso le pide cerrar solo a las apps que de verdad están en segundo plano (no toca tu juego ni la app que estás usando), guarda tus animaciones y las deja en 0, limpia la caché de MACRA y te mide la RAM y la RAM Plus antes/después.</div>
+      <div class="tip"><b>2b. Sensi y botón según tu celular:</b> en <b>🎚️ Pro</b>, MACRA lee las pulgadas, el refresco (Hz) y el ancho real en dp de tu pantalla: con eso multiplica la base de cada juego (escala 0–200%, sin Francotirador ni Mira libre) y calcula el tamaño recomendado del botón de disparo. Luego lo afina con lo que entrenas. Son valores para copiarlos a mano en el juego.</div>
       <div class="tip"><b>3. Quita lo que no usas:</b> en Apps filtra “Sin usar +30 días” y desinstala lo que ya no ocupas. Eso libera almacenamiento y evita que apps viejas se actualicen o corran en segundo plano.</div>
       <div class="tip"><b>4. Juegos (tips que sí sirven):</b> dentro del juego pon gráficos en <b>Estándar/Suave</b>, quita sombras y efectos, y elige <b>Alto o 60 FPS</b>; activa <b>No molestar</b> antes de jugar; <b>no juegues mientras carga</b> y quita la funda. El calor afecta los FPS: en la prueba con Free Fire Max la batería llegó a <b>38.4 °C</b>. <i>Los ajustes de gráficos y “No molestar” son recomendaciones generales; en la prueba solo se midió la temperatura y el turbo de la sección del Booster.</i></div>
       <div class="tip"><b>5. Memoria virtual (RAM Plus):</b> en la prueba el A07 tenía <b>2.88 GB de swap/ZRAM</b> en uso con solo ~300 MB de RAM libre (dato de <code>dumpsys meminfo</code>). Ve a <b>Ajustes → Cuidado del dispositivo → Memoria → RAM Plus → Desactivado</b> y reinicia. Es una recomendación general; no se midió cuánto cambia en este celular.</div>
@@ -910,18 +929,57 @@
   let T = null;
   function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
   function promedio(ses, k){ const v = ses.map(s=>Number(s[k])).filter(x=>isFinite(x) && x>0); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : 0; }
-  function tamPreview(cfg){ return Math.max(42, Math.min(72, Math.round(52 + (Number(cfg.tamano||52)-50)))); }
+  // ---------------------------------------------------------------- dispositivo
+  // Sensi y boton de disparo generados segun ESTE celular (pulgadas, Hz, ancho real en dp).
+  // El factor se multiplica por la base de cada juego y luego por el ajuste del entrenamiento.
+  function dispInfo(info){
+    const i = info || {};
+    const d = {
+      modelo: i.modelo || "tu celular",
+      android: i.android || "",
+      soc: i.soc || "",
+      anchoPx: Number(i.anchoPx) || 1080,
+      altoPx: Number(i.altoPx) || 2400,
+      pulgadas: Number(i.pulgadas) || 6.5,
+      refrescoHz: Number(i.refrescoHz) || 60,
+      anchoDp: Number(i.anchoDpReal) || 393,
+      ramTotalMb: Number(i.ramTotalMb) || 0,
+      nucleos: Number(i.nucleos) || 8
+    };
+    d.factor = factorSensiDisp(d);
+    d.boton = tamDisp(d);
+    return d;
+  }
+  function factorSensiDisp(d){
+    // Pantalla mas chica = el mismo dedo recorre menos -> un poco mas de sensi; mas grande = menos.
+    let f = 1 + (6.5 - d.pulgadas) * 0.035;
+    // 90 Hz o mas: el toque muestrea mas seguido -> pequeno bonus.
+    if(d.refrescoHz >= 115) f += 0.03; else if(d.refrescoHz >= 85) f += 0.02;
+    return Math.round(clamp(f, 0.9, 1.1) * 1000) / 1000;
+  }
+  function tamDisp(d){ return Math.round(clamp(52 * (d.anchoDp / 393), 42, 68)); }
+  function tamEfectivo(cfg, info){
+    const c = Object.assign({tamanoAuto:true, tamano:52}, cfg||{});
+    if(c.tamanoAuto === false) return Number(c.tamano) || 52;
+    return tamDisp(dispInfo(info || (S.pro && S.pro.info) || {}));
+  }
+  function tamPreview(cfg, info){
+    const tam = tamEfectivo(cfg, info);
+    return Math.max(42, Math.min(72, Math.round(52 + (tam - 50))));
+  }
   function guardarCfgPro(){ try{ if(nat && nat.guardarCfgPro) nat.guardarCfgPro(JSON.stringify(S.pro.cfg)); }catch(e){} }
 
   function calcularPerfil(sesiones, info, cfg){
     const todas = (sesiones||[]).filter(s=>s && s.reaccionMs && s.trackingPx);
     const ult = todas.slice(-3);
     const n = todas.length;
-    const cfgD = Object.assign({juego:"freefire", dedos:"2", disparo:"derecha", tamano:52, opacidad:85}, cfg||{});
+    const cfgD = Object.assign({juego:"freefire", dedos:"2", disparo:"derecha", tamano:52, opacidad:85, tamanoAuto:true}, cfg||{});
+    const disp = dispInfo(info);
+    const tamIni = tamEfectivo(cfgD, info);
     const base = { n, confianza: n===0 ? "Sin medir" : (n===1 ? "Inicial (1 sesión)" : (n<4 ? "Afinado ("+n+" sesiones)" : "Estable ("+n+" sesiones)")),
-      ajuste:0, tamano:Number(cfgD.tamano)||52, reaccionMs:0, precisionPx:0, trackingPx:0, muestraHz:0, fuegoTps:0, multitouch:false, notas:[] };
+      ajuste:0, tamano:tamIni, factorDisp:disp.factor, tamDisp:disp.boton, dispositivo:disp.modelo, reaccionMs:0, precisionPx:0, trackingPx:0, muestraHz:0, fuegoTps:0, multitouch:false, notas:[] };
     if(!n){
-      base.notas.push("Aún no hay sesiones: estos valores son la base para tu pantalla. Haz el entrenamiento 1 o 2 veces y se ajustan a tu toque.");
+      base.notas.push("Aún no hay sesiones: estos valores son la base para tu dispositivo (" + disp.pulgadas + "\" · " + Math.round(disp.refrescoHz) + " Hz). Haz el entrenamiento 1 o 2 veces y se ajustan a tu toque.");
       return base;
     }
     const reac = promedio(ult,"reaccionMs"), prec = promedio(ult,"precisionPx"), track = promedio(ult,"trackingPx"), hz = promedio(ult,"muestraHz"), tps = promedio(ult,"fuegoTps");
@@ -937,7 +995,7 @@
     if(hz && hz < 80){ ajuste -= 5; notas.push("La muestra táctil medida es baja ("+Math.round(hz)+" Hz): sensibilidad un poco más baja para evitar saltos."); }
     if(multi && tps >= 5) ajuste += 2;
     ajuste = Math.round(clamp(ajuste, -18, 10));
-    let tamano = Number(cfgD.tamano)||52;
+    let tamano = tamIni;
     if(n >= 2){
       if(reac > 480) tamano += 5;
       if(prec > 26) tamano += 4;
@@ -964,12 +1022,14 @@
     return `<div class="hist"><b>${esc(f)}</b><span>Reacción ${s.reaccionMs} ms · precisión ${s.precisionPx} px · seguimiento ${s.trackingPx} px · ${s.muestraHz||"—"} Hz · ${s.fuegoTps} disp/s${s.multitouch?" · multitouch ✓":""}</span></div>`;
   }
 
-  // Sensibilidad perfecta: base del juego (0-200 %) ajustada con tu perfil.
+  // Sensibilidad perfecta: base del juego (0-200 %) x factor del dispositivo x ajuste del perfil.
   function sensPerfecta(perfil, cfg){
     const juego = JUEGOS[cfg.juego] || JUEGOS.freefire;
+    const f = Number(perfil.factorDisp) || 1;
     const vals = juego.campos.map(([nom, b]) => {
-      const v = Math.round(clamp(b * (1 + perfil.ajuste / 100), 20, 200));
-      return [nom, b, v];
+      const bd = Math.round(clamp(b * f, 20, 200));
+      const v = Math.round(clamp(b * f * (1 + perfil.ajuste / 100), 20, 200));
+      return [nom, bd, v];
     });
     return { juego, vals };
   }
@@ -977,23 +1037,40 @@
   function vistaPro(){
     const p = S.pro || { info:{}, sesiones:[], cfg:{} };
     const info = p.info || {};
-    const cfg = Object.assign({juego:"freefire", dedos:"2", disparo:"derecha", tamano:52, opacidad:85}, p.cfg||{});
+    const cfg = Object.assign({juego:"freefire", dedos:"2", disparo:"derecha", tamano:52, opacidad:85, tamanoAuto:true}, p.cfg||{});
     const ses = Array.isArray(p.sesiones) ? p.sesiones : [];
+    const disp = dispInfo(info);
+    const tamEf = tamEfectivo(cfg, info);
+    const tamAutoOn = cfg.tamanoAuto !== false;
     const perfil = calcularPerfil(ses, info, cfg);
     const sp = sensPerfecta(perfil, cfg);
     const juego = sp.juego, vals = sp.vals;
-    const delta = (v, b) => v===b ? "base" : (v>b ? "+"+(v-b)+" (subir)" : (v-b)+" (bajar)");
+    const delta = (v, b) => v===b ? "base de tu dispositivo" : (v>b ? "+"+(v-b)+" (subir)" : (v-b)+" (bajar)");
     const tabla = vals.map(([nom, b, v]) => `<tr><td>${esc(nom)}</td><td class="peso">${v}%</td><td><small>${delta(v,b)}</small></td></tr>`).join("");
     const tiles = vals.map(([nom, b, v]) => `<div class="t ok"><div class="ti" style="font-size:22px;font-weight:900;color:#7fe9ff">${v}%</div><div class="tt">${esc(nom)}</div><div class="ts">${delta(v,b)}</div></div>`).join("");
-    const pxFire = tamPreview(cfg);
+    const pxFire = tamPreview(cfg, info);
     const ladoJoy = cfg.disparo==="izquierda" ? "right:14px" : "left:14px";
     const ladoFire = cfg.disparo==="izquierda" ? "left:16px" : "right:16px";
     const panelOn = !!info.panelActivo;
     const overlayOk = !!info.overlayPermiso;
 
+    const cardDisp = `<div class="card">
+      <h3>📱 Generado para tu dispositivo</h3>
+      <div class="tech">
+        <div class="t ok"><div class="ti">📐</div><div class="tt">Pantalla</div><div class="ts">${disp.pulgadas}" · ${disp.anchoPx}×${disp.altoPx}</div></div>
+        <div class="t ok"><div class="ti">🔄</div><div class="tt">Refresco</div><div class="ts">${Math.round(disp.refrescoHz)} Hz</div></div>
+        <div class="t ok"><div class="ti">🎯</div><div class="tt">Factor sensi</div><div class="ts">×${disp.factor.toFixed(3)}</div></div>
+        <div class="t ok"><div class="ti">🔫</div><div class="tt">Botón disparo</div><div class="ts">${disp.boton}%${tamAutoOn ? " (auto)" : ""}</div></div>
+      </div>
+      <div class="fine" style="margin-top:8px"><b>${esc(disp.modelo)}</b> · Android ${esc(disp.android)}${disp.soc ? " · " + esc(disp.soc) : ""} · ${disp.nucleos} núcleos${disp.ramTotalMb ? " · " + (disp.ramTotalMb/1024).toFixed(1) + " GB RAM" : ""} · ancho real ${disp.anchoDp} dp.<br>
+      La sensibilidad de cada juego se multiplica por el factor de tu pantalla y refresco (pantalla chica o 90/120 Hz = un poco más; grande = un poco menos) y luego por tu ajuste de entrenamiento. El botón de disparo parte de <b>${disp.boton}%</b> según el ancho real de tu pantalla y también se afina con tus sesiones.</div>
+      <button class="btn ghost" style="margin-top:8px" onclick="MacraAcciones.usarDispositivo()">📱 Generar para mi dispositivo</button>
+      <div class="fine">Son valores para copiar a mano en tu juego: MACRA no cambia los ajustes del juego ni el DPI del celular.</div>
+    </div>`;
+
     const cardSens = `<div class="card" id="cardSens">
-      <h3>🎚️ Sensibilidad perfecta (escala 0–200%)</h3>
-      <div class="fine">Generada con tus últimas sesiones y tu perfil. <b>Sin Francotirador ni Mira libre (cámara)</b>: solo las miras que usas al disparar. Toca un juego para ver su tabla (se ajusta con lo que vayas entrenando).</div>
+      <h3>🎚️ Sensibilidad perfecta para tu dispositivo (escala 0–200%)</h3>
+      <div class="fine">Generada con tu dispositivo + tus últimas sesiones. <b>Sin Francotirador ni Mira libre (cámara)</b>: solo las miras que usas al disparar. Toca un juego para ver su tabla (se ajusta con lo que vayas entrenando).</div>
       <div class="chips">${Object.keys(JUEGOS).map(k=>`<button class="chip ${cfg.juego===k?"on":""}" onclick="MacraAcciones.proJuego('${k}')">${JUEGOS[k].nombre}</button>`).join("")}</div>
       <div class="tech">${tiles}</div>
       <table class="tabla">
@@ -1012,8 +1089,8 @@
         <div class="cp-fire" id="cpFire" style="width:${pxFire}px;height:${pxFire}px;opacity:${(Number(cfg.opacidad)/100).toFixed(2)};${ladoFire}">DISPARO</div>
       </div>
       <div class="fine">Vista previa dentro de MACRA. En el juego se logra en <b>Personalizar HUD / Diseño de controles</b>: mismo tamaño y lado, con opacidad media para que no te tape la mira.</div>
-      <div class="cfg-row"><span>Tamaño del botón</span><b id="lblTam">${cfg.tamano}%</b></div>
-      <input type="range" min="40" max="70" step="1" value="${cfg.tamano}" oninput="MacraAcciones.proCfgLive('tamano', this.value)">
+      <div class="cfg-row"><span>Tamaño del botón${tamAutoOn ? " (auto según tu dispositivo)" : ""}</span><b id="lblTam">${tamEf}%</b></div>
+      <input type="range" min="40" max="70" step="1" value="${tamEf}" oninput="MacraAcciones.proCfgLive('tamano', this.value)">
       <div class="cfg-row"><span>Opacidad</span><b id="lblOp">${cfg.opacidad}%</b></div>
       <input type="range" min="40" max="100" step="5" value="${cfg.opacidad}" oninput="MacraAcciones.proCfgLive('opacidad', this.value)">
       <div class="cfg-row"><span>Lado del disparo</span></div>
@@ -1026,7 +1103,8 @@
         ${["2","3","4"].map(d=>`<button class="chip ${String(cfg.dedos)===d?"on":""}" onclick="MacraAcciones.proDedos('${d}')">${d} dedos</button>`).join("")}
       </div>
       <div class="fine">Recomendado para tu perfil: botón al <b>${perfil.tamano}%</b>${perfil.n>=2 ? "" : " (se afina después de 2 sesiones)"}. ${cfg.dedos==="2" ? "2 dedos: un pulgar mueve y el otro dispara." : (cfg.dedos==="3" ? "3 dedos: dos pulgares y un índice para disparar o mirar." : "4 dedos: dos pulgares y dos índices; el botón puede ser más chico.")}</div>
-      ${perfil.n >= 2 && perfil.tamano !== Number(cfg.tamano) ? `<button class="btn ghost" onclick="MacraAcciones.aplicarTamano(${perfil.tamano})">Usar tamaño recomendado (${perfil.tamano}%)</button>` : ""}
+      ${perfil.n >= 2 && perfil.tamano !== Number(tamEf) ? `<button class="btn ghost" onclick="MacraAcciones.aplicarTamano(${perfil.tamano})">Usar tamaño recomendado (${perfil.tamano}%)</button>` : ""}
+      ${!tamAutoOn ? `<button class="btn ghost" onclick="MacraAcciones.tamAuto()">📱 Volver al tamaño automático de mi dispositivo (${disp.boton}%)</button>` : ""}
       <button class="btn primary" onclick="MacraAcciones.iniciarTest('fire')">🔫 Practicar disparo con este botón</button>
       <div class="tip" style="margin-top:8px"><b>Honesto:</b> esto no es aimbot ni hack. MACRA no puede (ni debe) meter dedos virtuales en el juego, leer su memoria ni bajarle el retroceso. Lo que sí hace: medir tu toque, decirte qué sensibilidad y qué tamaño de botón te conviene, y entrenarte para que tu pulgar responda.</div>
     </div>`;
@@ -1059,7 +1137,7 @@
     <div class="hero pro-hero">
       <div class="tag">🎚️ MACRA PRO · AJUSTES PARA JUGAR MEJOR</div>
       <div class="htitle">Tu <span>sensibilidad perfecta</span> y botón de disparo</div>
-      <div class="fine">Para ${esc(info.modelo||"tu cel")} · ${info.dpAncho||"?"}×${info.dpAlto||"?"} dp · ${info.refrescoHz||"—"} Hz de pantalla · Android ${esc(info.android||"")}${perfil.muestraHz ? ` · ${perfil.muestraHz} Hz táctil medido` : ""}</div>
+      <div class="fine">Para ${esc(info.modelo||"tu cel")} · ${disp.pulgadas}" · ${info.dpAncho||"?"}×${info.dpAlto||"?"} dp · ${info.refrescoHz||"—"} Hz de pantalla · Android ${esc(info.android||"")}${perfil.muestraHz ? ` · ${perfil.muestraHz} Hz táctil medido` : ""}</div>
       <div class="tech" style="margin-top:10px">
         <div class="t ${perfil.n ? "ok" : ""}"><div class="ti">📊</div><div class="tt">Sesiones</div><div class="ts">${perfil.n} ${perfil.n===1 ? "guardada" : "guardadas"}</div></div>
         <div class="t ${perfil.ajuste!==0 ? "ok" : ""}"><div class="ti">🎚️</div><div class="tt">Ajuste</div><div class="ts">${perfil.ajuste>0 ? "+" : ""}${perfil.ajuste}% sens.</div></div>
@@ -1067,6 +1145,7 @@
       </div>
       <div class="fine" style="margin-top:8px">Nivel del perfil: <b style="color:#8ff0ff">${esc(perfil.confianza)}</b></div>
     </div>
+    ${cardDisp}
     ${cardSens}
     ${cardDisparo}
     ${cardPanel}
@@ -1077,8 +1156,9 @@
   function vistaEntreno(){
     const p = S.pro || { info:{}, sesiones:[], cfg:{} };
     const info = p.info || {};
-    const cfg = Object.assign({juego:"freefire", dedos:"2", disparo:"derecha", tamano:52, opacidad:85}, p.cfg||{});
+    const cfg = Object.assign({juego:"freefire", dedos:"2", disparo:"derecha", tamano:52, opacidad:85, tamanoAuto:true}, p.cfg||{});
     const ses = Array.isArray(p.sesiones) ? p.sesiones : [];
+    const disp = dispInfo(info);
     const perfil = calcularPerfil(ses, info, cfg);
     const panelOn = !!info.panelActivo;
     const overlayOk = !!info.overlayPermiso;
@@ -1125,6 +1205,7 @@
         <div class="t ${perfil.multitouch ? "ok" : ""}"><div class="ti">✌️</div><div class="tt">Toque</div><div class="ts">${perfil.multitouch ? "multitouch ✓" : "1 dedo"}</div></div>
       </div>
       <div class="fine" style="margin-top:8px">Nivel del perfil: <b style="color:#8ff0ff">${esc(perfil.confianza)}</b></div>
+      <div class="fine">Generado para tu dispositivo (${esc(disp.modelo)} · ${disp.pulgadas}" · ${Math.round(disp.refrescoHz)} Hz): sensi ×${disp.factor.toFixed(3)} · botón de disparo <b>${perfil.tamano}%</b>.</div>
       ${filaHist(ses[ses.length-1])}
       <button class="btn ghost" onclick="MacraAcciones.setTab('pro')">🎚️ Ver mi sensibilidad perfecta</button>
     </div>` : "";

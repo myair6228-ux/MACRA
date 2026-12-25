@@ -34,7 +34,17 @@ Qué hace de verdad: lee apps instaladas y su tamaño, muestra última vez de us
 desinstalador del sistema, lee RAM/almacenamiento/batería y pide a Android liberar apps en
 segundo plano. No usa "mods" ni permisos raros (sin accesibilidad, sin root).
 
-### Nuevo en v1.5.0 / v1.6.0 / v1.7.0 / v1.8.0
+### Nuevo en v1.5.0 / v1.6.0 / v1.7.0 / v1.8.0 / v1.9.0
+- **Sensi y botón de disparo según tu dispositivo (v1.9.0):** MACRA lee las pulgadas, Hz y
+  ancho real de tu pantalla (más modelo, SoC y RAM) y genera con eso la sensibilidad de cada
+  juego (la base se multiplica por un factor de pantalla/refresco y luego por lo que entrenas)
+  y el tamaño recomendado del botón de disparo (52% a 393 dp; en el A07 salió 59%). Puedes
+  deslizar el tamaño a mano o volver al automático; se ve en la pestaña Pro y en la ventana
+  flotante. Sin Francotirador ni Mira libre/cámara, escala 0–200%.
+- **Booster más fino (v1.9.0):** ahora protege tu juego/app visible, el lanzador y el teclado
+  (solo pide cerrar apps de usuario que de verdad están en 2º plano), guarda tus animaciones
+  antes de apagarlas para que “Restaurar animaciones” las deje como estaban, limpia la caché
+  de MACRA y mide tiempo, RAM liberada y RAM Plus (swap) antes/después.
 - **Pestaña Entreno (v1.7.0):** entrenamiento de 3 rondas dentro de MACRA
   (reacción/precisión, seguimiento con Hz táctil y disparo con 2 dedos) y tarjeta
   **“🔥 Entrenamiento EN VIVO dentro de la ventana flotante”** con botón **“Preparar

@@ -335,7 +335,8 @@ public class MainActivity extends Activity {
         public String restaurarAnimaciones() {
             JSONObject o = new JSONObject();
             try {
-                boolean ok = ponerAnimaciones(1.0f);
+                // Regresa las animaciones a como estaban antes del boost (no siempre a 1.0).
+                boolean ok = BoostUtil.restaurarAnimaciones(MainActivity.this);
                 o.put("ok", ok);
                 o.put("animaciones", Math.round(escalaAnimacion(0) * 100) / 100.0);
             } catch (Throwable e) {
@@ -635,6 +636,27 @@ public class MainActivity extends Activity {
                 o.put("dpAncho", Math.round(dm.widthPixels / dm.density));
                 o.put("dpAlto", Math.round(dm.heightPixels / dm.density));
                 o.put("refrescoHz", Math.round(refresh * 10) / 10.0);
+                // Datos para generar sensi y boton de disparo segun el dispositivo.
+                try {
+                    float xdpi = dm.xdpi > 0 ? dm.xdpi : dm.density * 160f;
+                    float ydpi = dm.ydpi > 0 ? dm.ydpi : dm.density * 160f;
+                    double pulg = Math.sqrt(Math.pow(dm.widthPixels / xdpi, 2) + Math.pow(dm.heightPixels / ydpi, 2));
+                    o.put("pulgadas", Math.round(pulg * 100) / 100.0);
+                    o.put("anchoDpReal", Math.round(dm.widthPixels / (xdpi / 160f)));
+                } catch (Throwable ignored) { }
+                try {
+                    long[] mem = memoria();
+                    o.put("ramTotalMb", Math.round(mem[0] / 1048576.0));
+                } catch (Throwable ignored) { }
+                try { o.put("nucleos", Runtime.getRuntime().availableProcessors()); } catch (Throwable ignored) { }
+                try {
+                    String soc = "";
+                    if (Build.VERSION.SDK_INT >= 31) {
+                        try { soc = Build.SOC_MODEL; } catch (Throwable ignored) { }
+                    }
+                    if (soc == null || soc.length() == 0 || "unknown".equalsIgnoreCase(soc)) soc = Build.HARDWARE;
+                    o.put("soc", soc == null ? "" : soc);
+                } catch (Throwable ignored) { }
                 o.put("overlayPermiso", Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(MainActivity.this));
                 o.put("panelActivo", PanelService.estaActivo(MainActivity.this));
                 o.put("autoPanel", autoPanelActivo());

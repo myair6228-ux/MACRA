@@ -201,14 +201,19 @@ public class EntrenoOverlay {
                 cfgJson.put("dedos", c.optString("dedos", "2"));
                 cfgJson.put("disparo", c.optString("disparo", "derecha"));
                 cfgJson.put("tamano", c.optInt("tamano", 52));
+                cfgJson.put("tamanoAuto", c.optBoolean("tamanoAuto", true));
                 cfgJson.put("opacidad", c.optInt("opacidad", 85));
             } catch (Throwable ignored) { }
             try {
                 dedos = cfgJson.optString("dedos", "2");
                 disparoDerecha = !"izquierda".equals(cfgJson.optString("disparo", "derecha"));
                 int tam = cfgJson.optInt("tamano", 52);
+                // mismo tamEfectivo/tamPreview que la pestana Pro: si es automatico, segun el dispositivo
+                if (cfgJson.optBoolean("tamanoAuto", true)) {
+                    JSONObject disp = SensiCalc.dispositivo(ctx);
+                    tam = SensiCalc.tamDisp(disp);
+                }
                 int op = cfgJson.optInt("opacidad", 85);
-                // mismo tamPreview que la pestana Pro
                 tamDisparoDp = Math.max(42, Math.min(72, Math.round(52 + (tam - 50))));
                 opacidad = Math.max(0.35f, Math.min(1f, op / 100f));
             } catch (Throwable ignored) { }

@@ -1,5 +1,11 @@
 package com.macra.mobile;
 
+import android.content.Context;
+import android.os.Build;
+import android.util.DisplayMetrics;
+import android.view.Display;
+import android.view.WindowManager;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -46,6 +52,47 @@ public final class SensiCalc {
         return Math.max(a, Math.min(b, v));
     }
 
+    /** Datos del dispositivo para generar sensi y boton: pulgadas, Hz y ancho en dp reales. */
+    public static JSONObject dispositivo(Context c) {
+        JSONObject d = new JSONObject();
+        try {
+            DisplayMetrics dm = c.getResources().getDisplayMetrics();
+            float xdpi = dm.xdpi > 0 ? dm.xdpi : dm.density * 160f;
+            float ydpi = dm.ydpi > 0 ? dm.ydpi : dm.density * 160f;
+            double pulg = Math.sqrt(Math.pow(dm.widthPixels / xdpi, 2) + Math.pow(dm.heightPixels / ydpi, 2));
+            float refresh = 60f;
+            try {
+                WindowManager wm = (WindowManager) c.getSystemService(Context.WINDOW_SERVICE);
+                Display disp = wm.getDefaultDisplay();
+                if (disp != null) refresh = disp.getRefreshRate();
+            } catch (Throwable ignored) { }
+            d.put("pulgadas", Math.round(pulg * 100) / 100.0);
+            d.put("refrescoHz", Math.round(refresh * 10) / 10.0);
+            d.put("anchoDp", Math.round(dm.widthPixels / (xdpi / 160f)));
+            d.put("modelo", Build.MANUFACTURER + " " + Build.MODEL);
+        } catch (Throwable ignored) { }
+        return d;
+    }
+
+    /** Mismo factor que factorSensiDisp() del HTML: pantalla chica = un poco mas; 90/120 Hz = bonus. */
+    public static double factorSensi(JSONObject disp) {
+        double pulg = disp != null ? disp.optDouble("pulgadas", 6.5) : 6.5;
+        double hz = disp != null ? disp.optDouble("refrescoHz", 60) : 60;
+        if (!(pulg > 0)) pulg = 6.5;
+        if (!(hz > 0)) hz = 60;
+        double f = 1 + (6.5 - pulg) * 0.035;
+        if (hz >= 115) f += 0.03;
+        else if (hz >= 85) f += 0.02;
+        return Math.round(clamp(f, 0.9, 1.1) * 1000.0) / 1000.0;
+    }
+
+    /** Mismo tamDisp() del HTML: boton de disparo proporcional al ancho real de la pantalla. */
+    public static int tamDisp(JSONObject disp) {
+        double anchoDp = disp != null ? disp.optDouble("anchoDp", 393) : 393;
+        if (!(anchoDp > 0)) anchoDp = 393;
+        return (int) Math.round(clamp(52 * (anchoDp / 393.0), 42, 68));
+    }
+
     private static double promedio(List<JSONObject> ult, String k) {
         double s = 0;
         int n = 0;
@@ -59,8 +106,13 @@ public final class SensiCalc {
         return n > 0 ? s / n : 0;
     }
 
-    /** Mismo perfil que calcularPerfil() del HTML. */
+    /** Mismo perfil que calcularPerfil() del HTML. Sin datos del dispositivo usa el factor neutro. */
     public static JSONObject perfil(JSONArray sesiones, JSONObject cfg) {
+        return perfil(sesiones, cfg, null);
+    }
+
+    /** Igual que calcularPerfil(sesiones, info, cfg) del HTML: factor y tamano segun el dispositivo. */
+    public static JSONObject perfil(JSONArray sesiones, JSONObject cfg, JSONObject disp) {
         List<JSONObject> todas = new ArrayList<JSONObject>();
         if (sesiones != null) {
             for (int i = 0; i < sesiones.length(); i++) {
@@ -75,12 +127,16 @@ public final class SensiCalc {
 
         String juego = cfg != null ? cfg.optString("juego", "freefire") : "freefire";
         String dedos = cfg != null ? cfg.optString("dedos", "2") : "2";
-        int tamCfg = cfg != null ? cfg.optInt("tamano", 52) : 52;
+        double fdev = factorSensi(disp);
+        boolean tamAuto = cfg == null || cfg.optBoolean("tamanoAuto", true);
+        int tamCfg = tamAuto && disp != null ? tamDisp(disp) : (cfg != null ? cfg.optInt("tamano", 52) : 52);
         if (tamCfg <= 0) tamCfg = 52;
         JSONObject out = new JSONObject();
         try {
             out.put("n", n);
             out.put("juego", juego);
+            out.put("factorDisp", fdev);
+            out.put("tamDisp", tamDisp(disp));
             if (n == 0) {
                 out.put("confianza", "Sin medir");
                 out.put("ajuste", 0);
@@ -155,18 +211,21 @@ public final class SensiCalc {
         return out;
     }
 
-    /** Filas {nombre, base, valor, delta} para el juego elegido (0-200%, clamp 20-200). */
+    /** Filas {nombre, base para tu dispositivo, valor, delta} para el juego (escala 0-200%, clamp 20-200). */
     public static String[][] valores(JSONObject perfil, String juego) {
         String[][] base = camposBase(juego);
         int ajuste = perfil != null ? perfil.optInt("ajuste", 0) : 0;
+        double f = perfil != null ? perfil.optDouble("factorDisp", 1.0) : 1.0;
+        if (!(f > 0)) f = 1.0;
         String[][] out = new String[base.length][4];
         for (int i = 0; i < base.length; i++) {
             int b = 100;
             try { b = Integer.parseInt(base[i][1]); } catch (Throwable ignored) { }
-            int v = (int) Math.round(clamp(b * (1 + ajuste / 100.0), 20, 200));
-            String delta = v == b ? "base" : (v > b ? "+" + (v - b) + " (subir)" : (v - b) + " (bajar)");
+            int bd = (int) Math.round(clamp(b * f, 20, 200));
+            int v = (int) Math.round(clamp(b * f * (1 + ajuste / 100.0), 20, 200));
+            String delta = v == bd ? "base" : (v > bd ? "+" + (v - bd) + " (subir)" : (v - bd) + " (bajar)");
             out[i][0] = base[i][0];
-            out[i][1] = String.valueOf(b);
+            out[i][1] = String.valueOf(bd);
             out[i][2] = String.valueOf(v);
             out[i][3] = delta;
         }

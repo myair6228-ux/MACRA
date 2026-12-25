@@ -787,7 +787,8 @@ public class PanelService extends Service {
                         if (ok) {
                             msg = "✅ Liberado " + r.optInt("liberadoMb", 0) + " MB · RAM "
                                     + r.optInt("ramAntesPct", 0) + "% → " + r.optInt("ramDespuesPct", 0) + "%"
-                                    + " · " + r.optInt("appsCerradas", 0) + " apps";
+                                    + " · " + r.optInt("appsCerradas", 0) + " apps en 2º plano"
+                                    + (r.optBoolean("animacionesOk", false) ? " · animaciones en 0" : "");
                         } else {
                             msg = "No se pudo: " + r.optString("error");
                         }
@@ -834,7 +835,9 @@ public class PanelService extends Service {
             }
             JSONObject alm = e.optJSONObject("almacenamiento");
             String al = alm != null ? ("Almacenamiento " + alm.optInt("pct", 0) + "% · " + alm.optDouble("libreGb", 0) + " GB libres\n") : "";
-            s = "RAM " + ramPct + "% · " + libreMb + " de " + totalMb + " MB libres\n"
+            long swap = e.optLong("swapUsadoMb", 0);
+            s = "RAM " + ramPct + "% · " + libreMb + " de " + totalMb + " MB libres"
+                    + (swap > 0 ? " · RAM Plus " + swap + " MB" : "") + "\n"
                     + "Batería " + b + "\n" + al + "Toca la pestaña ⚡ del borde para abrir/cerrar";
         } catch (Throwable t) {
             s = "No se pudo leer RAM/batería";

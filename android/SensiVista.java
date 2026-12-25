@@ -37,6 +37,7 @@ public class SensiVista extends View {
     private final float den;
     private String juego;
     private JSONObject perfil;
+    private JSONObject disp = new JSONObject();
     private final RectF[] chips = new RectF[SensiCalc.ORDEN.length];
     private final RectF rectOcultar = new RectF();
     private final RectF rectVolver = new RectF();
@@ -58,7 +59,8 @@ public class SensiVista extends View {
             try { sesiones = new JSONArray(sp.getString("sesiones", "[]")); } catch (Throwable t) { sesiones = new JSONArray(); }
             JSONObject cfg;
             try { cfg = new JSONObject(sp.getString("cfg", "{}")); } catch (Throwable t) { cfg = new JSONObject(); }
-            perfil = SensiCalc.perfil(sesiones, cfg);
+            disp = SensiCalc.dispositivo(ctx());
+            perfil = SensiCalc.perfil(sesiones, cfg, disp);
         } catch (Throwable t) {
             perfil = new JSONObject();
         }
@@ -168,13 +170,27 @@ public class SensiVista extends View {
                     sel ? 0xFF04102E : 0xFFCFE4FF, true);
         }
 
-        // nombre del juego
-        textos(c, SensiCalc.nombreJuego(juego), cx, dp(118), 13.5f, 0xFF7FE9FF, true);
+        // nombre del juego + linea del dispositivo (para el que se genero la sensi)
+        textos(c, SensiCalc.nombreJuego(juego), cx, dp(116), 13.5f, 0xFF7FE9FF, true);
+        String modelo = disp.optString("modelo", "tu celular");
+        if (modelo.length() > 22) modelo = modelo.substring(0, 22) + "…";
+        String lineaDisp = "Para " + modelo + " · " + disp.optDouble("pulgadas", 6.5) + "\" · "
+                + Math.round(disp.optDouble("refrescoHz", 60)) + " Hz · sensi ×" + disp.optDouble("factorDisp", perfil.optDouble("factorDisp", 1.0));
+        float spDisp = 9.5f;
+        pt.setTextAlign(Paint.Align.CENTER);
+        pt.setTypeface(Typeface.DEFAULT);
+        pt.setTextSize(spDisp * den);
+        while (pt.measureText(lineaDisp) > w - dp(10) && spDisp > 7.5f) {
+            spDisp -= 0.5f;
+            pt.setTextSize(spDisp * den);
+        }
+        pt.setColor(0xFF9FC3FF);
+        c.drawText(lineaDisp, cx, dp(132), pt);
 
         // tabla de valores
         String[][] filas = SensiCalc.valores(perfil, juego);
-        float y = dp(148);
-        float rowH = dp(27);
+        float y = dp(158);
+        float rowH = dp(26);
         for (int i = 0; i < filas.length; i++) {
             String nom = filas[i][0], val = filas[i][2], delta = filas[i][3];
             // nombre a la izquierda
