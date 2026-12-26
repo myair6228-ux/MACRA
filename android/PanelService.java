@@ -40,7 +40,7 @@ import org.json.JSONObject;
  * MACRA Panel de juego flotante (estilo Game Assistant de OPPO Reno 6 / Game Space).
  *
  * - Pestana "⚡" SIEMPRE pegada al borde DERECHO de la pantalla (estilo OPPO Reno 6 Lite),
- *   como en el reel: se desliza solo en vertical por ese borde. Requiere permiso de
+ *   se desliza solo en vertical por ese borde. Requiere permiso de
  *   "Aparecer sobre otras apps" / SYSTEM_ALERT_WINDOW, que el usuario concede a mano.
  * - Al tocarla se abre un panel lateral que entra desde la derecha, con: RAM/bateria/
  *   temperatura/ahorro de bateria en vivo, BOOST inmediato (misma logica que el booster de

@@ -77,8 +77,7 @@ segundo plano. No usa "mods" ni permisos raros (sin accesibilidad, sin root).
   quitarlo deja el filtro **como estaba** (guarda el anterior). No bloquea llamadas por sí
   solo ni enciende ahorro de batería; algunas apps con permiso de interrupciones podrían
   seguir sonando.
-- **Guía actualizada con los videos nuevos:** explica qué se tomó de **Hypra – For Gamers**
-  (reel de IG), **Game Space X-Boost**, la app con **Shizuku** (motor OpenGL/Vulkan, Hz y DPI
+- **Guía actualizada con los videos nuevos:** explica qué se tomó de **Hypra – For Gamers**, **Game Space X-Boost**, la app con **Shizuku** (motor OpenGL/Vulkan, Hz y DPI
   por app) y **AxManager** (Void RAM, Tactil Pro, Game Scale), con sus enlaces, y qué no
   puede hacer MACRA sin root/Shizuku/ADB (bajar resolución, DPI/Hz por app, filtro de
   texturas, “acelerar la red”, macros de toques/sound boosting). **No es aimbot/hack** y
