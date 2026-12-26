@@ -34,6 +34,24 @@ Qué hace de verdad: lee apps instaladas y su tamaño, muestra última vez de us
 desinstalador del sistema, lee RAM/almacenamiento/batería y pide a Android liberar apps en
 segundo plano. No usa "mods" ni permisos raros (sin accesibilidad, sin root).
 
+### Nuevo en v2.1.0 (25/12/2026)
+- **🎮 Pestaña Gamer (estilo Hyper Mode de Hypra – For Gamers, sin cuenta ni suscripción):**
+  - **🚀 Cockpit:** elige tu juego, marca Foco (No molestar) y/o Panel lateral, y un toque
+    hace Hyper Boost + Foco + enciende el panel si está permitido + abre el juego.
+  - **🔋 Ahorro de batería:** lee `low_power`; con WRITE_SECURE_SETTINGS y confirmación lo
+    apaga para jugar (más rendimiento) y lo puede volver a encender. En el A07 se comprobó que
+    cambiar `low_power` cambia `mSettingBatterySaverEnabled` al instante.
+  - **🎯 Mira flotante Crosshair Studio MACRA:** aro con marcas, punto o cruz; centrada,
+    encima de los juegos y sin recibir toques. Si la enciendes sin panel, MACRA enciende el
+    panel.
+  - **⚡ Panel lateral fijo al borde DERECHO (estilo OPPO Reno 6 Lite):** la pestaña ⚡ ya no
+    se puede pasar a la izquierda; el panel entra desde la derecha y muestra RAM, RAM Plus,
+    Hz, batería, temperatura y si el ahorro de batería está activo.
+  - **Tarjeta Hypra vs MACRA:** qué sí se copió y qué no se puede sin root (EQ de audio del
+    sistema, señales de sonido, filtros de color, grabación/replay, ping del juego).
+- **Guía actualizada:** la sección de Hypra ahora describe lo que hay en la pestaña Gamer y
+  sus límites.
+
 ### Nuevo en v2.0.0 (25/12/2026)
 - **🎲 Sensi y botón de disparo ALEATORIOS para cualquier dispositivo:** en **Pro** pulsa
   **“🎲 Generar sensi y botón aleatorios”**. MACRA usa las pulgadas, Hz y ancho real en dp de

@@ -39,13 +39,13 @@ import org.json.JSONObject;
 /**
  * MACRA Panel de juego flotante (estilo Game Assistant de OPPO Reno 6 / Game Space).
  *
- * - Pestana "⚡" pegada al borde de la pantalla (derecha por defecto, se puede pasar al lado
- *   izquierdo arrastrandola). Se desliza solo en vertical por el borde; requiere permiso de
+ * - Pestana "⚡" SIEMPRE pegada al borde DERECHO de la pantalla (estilo OPPO Reno 6 Lite),
+ *   como en el reel: se desliza solo en vertical por ese borde. Requiere permiso de
  *   "Aparecer sobre otras apps" / SYSTEM_ALERT_WINDOW, que el usuario concede a mano.
- * - Al tocarla se abre un panel lateral que entra desde ese mismo borde, con: RAM/bateria/
- *   temperatura en vivo, BOOST inmediato (misma logica que el booster de la app), acceso al
- *   entrenamiento Pro (sensibilidad y boton de disparo), punto de mira opcional (HUD no
- *   tocable) y cerrar el panel.
+ * - Al tocarla se abre un panel lateral que entra desde la derecha, con: RAM/bateria/
+ *   temperatura/ahorro de bateria en vivo, BOOST inmediato (misma logica que el booster de
+ *   la app), acceso al entrenamiento Pro (sensibilidad y boton de disparo), mira opcional
+ *   (aro / punto / cruz, HUD no tocable) y cerrar el panel.
  * - Es un panel legitimo de rendimiento: NO lee toques dentro de juegos, NO inyecta gestos,
  *   NO modifica ajustes del juego ni usa accesibilidad/root.
  */
@@ -58,6 +58,7 @@ public class PanelService extends Service {
     private static final String PREFS = "macra_panel_flotante";
     private static final String CLAVE_ACTIVO = "activo";
     private static final String CLAVE_HUD = "hud";
+    private static final String CLAVE_HUD_ESTILO = "hud_estilo";
     private static final String CLAVE_LADO = "lado_derecha";
     private static final String CLAVE_Y = "pestana_y";
 
@@ -72,7 +73,9 @@ public class PanelService extends Service {
     private WindowManager.LayoutParams lpPanel;
     private boolean panelAbierto = false;
     private boolean hudActivo = false;
-    private boolean ladoDerecha = true;
+    /** La pestana y el panel SIEMPRE van pegados al borde derecho (estilo OPPO Reno 6 Lite). */
+    private final boolean ladoDerecha = true;
+    private int hudEstiloActual = 0;
     private volatile boolean vivo = false;
     private TextView txtStats;
     private TextView txtRes;
@@ -108,6 +111,24 @@ public class PanelService extends Service {
         try {
             c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                     .edit().putBoolean(CLAVE_HUD, activo).apply();
+        } catch (Throwable ignored) { }
+    }
+
+    /** Estilo de la mira flotante: 0 = aro con marcas, 1 = punto, 2 = cruz. */
+    public static int hudEstilo(Context c) {
+        try {
+            int v = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(CLAVE_HUD_ESTILO, 0);
+            return v < 0 ? 0 : (Math.min(v, 2));
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    public static void guardarHudEstilo(Context c, int estilo) {
+        try {
+            int v = estilo < 0 ? 0 : Math.min(estilo, 2);
+            c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .edit().putInt(CLAVE_HUD_ESTILO, v).apply();
         } catch (Throwable ignored) { }
     }
 
@@ -226,7 +247,7 @@ public class PanelService extends Service {
     private void pararTodo() {
         vivo = false;
         quitarPanel();
-        quitarHud();
+        quitarHud(false);
         if (entreno != null) {
             try { entreno.cerrarSilencioso(); } catch (Throwable ignored) { }
             entreno = null;
@@ -247,7 +268,7 @@ public class PanelService extends Service {
     public void onDestroy() {
         vivo = false;
         quitarPanel();
-        quitarHud();
+        quitarHud(false);
         if (entreno != null) {
             try { entreno.cerrarSilencioso(); } catch (Throwable ignored) { }
             entreno = null;
@@ -269,23 +290,22 @@ public class PanelService extends Service {
         try {
             int y = lpPestana != null ? lpPestana.y : -1;
             getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                    .putBoolean(CLAVE_LADO, ladoDerecha)
+                    .putBoolean(CLAVE_LADO, true)
                     .putInt(CLAVE_Y, y)
                     .apply();
         } catch (Throwable ignored) { }
     }
 
     /**
-     * Pestana estilo Game Assistant de OPPO: una lengueta vertical pegada al borde de la
-     * pantalla. Se arrastra solo por el borde (vertical) y, si la pasas al otro lado, se
-     * pega al borde contrario. Tocarla abre/cierra el panel lateral.
+     * Pestana estilo Game Assistant de OPPO Reno 6 Lite: una lengueta vertical pegada al
+     * borde DERECHO de la pantalla. Se arrastra solo por ese borde (vertical) y tocarla
+     * abre/cierra el panel lateral, que entra desde la derecha.
      */
     private void crearPestana() {
         final int[] pant = pantalla();
         final int w = dp(32);
         final int hh = dp(102);
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        ladoDerecha = prefs.getBoolean(CLAVE_LADO, true);
         int yGuardado = prefs.getInt(CLAVE_Y, -1);
         int minY = dp(44);
         int maxY = Math.max(minY, pant[1] - hh - dp(28));
@@ -358,10 +378,7 @@ public class PanelService extends Service {
                             int minY = dp(44);
                             int maxY = Math.max(minY, m[1] - hh - dp(28));
                             lpPestana.y = Math.max(minY, Math.min(maxY, iniY + (int) dy));
-                            if (Math.abs(dx) > dp(50)) {
-                                ladoDerecha = e.getRawX() > m[0] / 2f;
-                            }
-                            lpPestana.x = ladoDerecha ? Math.max(0, m[0] - w) : 0;
+                            lpPestana.x = Math.max(0, m[0] - w);
                             try { wm.updateViewLayout(v, lpPestana); } catch (Throwable ignored) { }
                         }
                         return true;
@@ -424,7 +441,8 @@ public class PanelService extends Service {
 
     private void mostrarHud() {
         if (hud != null || wm == null) return;
-        CrosshairView c = new CrosshairView(this);
+        hudEstiloActual = hudEstilo(this);
+        CrosshairView c = new CrosshairView(this, hudEstiloActual);
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
                 dp(34), dp(34),
                 Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -443,36 +461,74 @@ public class PanelService extends Service {
         actualizarBtnHud();
     }
 
-    private void quitarHud() {
+    /** Quita la mira de la pantalla. Si guardarPref=false (apagar el panel, cambiar de estilo)
+     *  respeta lo que eligio el usuario en la pestana Gamer. */
+    private void quitarHud(boolean guardarPref) {
         if (hud != null && wm != null) {
             try { wm.removeView(hud); } catch (Throwable ignored) { }
         }
         hud = null;
         hudActivo = false;
-        guardarHud(this, false);
+        if (guardarPref) guardarHud(this, false);
         actualizarBtnHud();
+    }
+
+    /** Mantiene la mira sincronizada con la pestana Gamer (preferencia + estilo). */
+    private void sincronizarHud() {
+        if (wm == null) return;
+        boolean pref = hudPreferido(this);
+        if (pref && hud == null) {
+            try { mostrarHud(); } catch (Throwable ignored) { }
+        } else if (!pref && hud != null) {
+            quitarHud(false);
+        } else if (pref && hud != null && hudEstiloActual != hudEstilo(this)) {
+            quitarHud(false);
+            try { mostrarHud(); } catch (Throwable ignored) { }
+        }
     }
 
     private void actualizarBtnHud() {
         if (btnHud != null) {
-            btnHud.setText(hudActivo ? "🎯 Punto de mira: ENCENDIDO (tocar para apagar)" : "🎯 Punto de mira: apagado (tocar para encender)");
+            String[] nombres = {"Aro", "Punto", "Cruz"};
+            int est = hudEstilo(this);
+            String nom = nombres[est < 0 ? 0 : Math.min(est, 2)];
+            btnHud.setText(hudActivo
+                    ? ("🎯 Mira flotante (" + nom + "): ENCENDIDA (tocar para apagar)")
+                    : ("🎯 Mira flotante (" + nom + "): apagada (tocar para encender)"));
         }
     }
 
+    /** Mira flotante estilo Crosshair Studio: 0 = aro con marcas, 1 = punto, 2 = cruz. */
     private static class CrosshairView extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int estilo;
 
-        CrosshairView(Context c) {
+        CrosshairView(Context c, int estilo) {
             super(c);
+            this.estilo = estilo;
             p.setColor(0xE62FD8FF);
             p.setStrokeWidth(Math.max(2f, getResources().getDisplayMetrics().density * 1.8f));
             p.setStyle(Paint.Style.STROKE);
+            if (estilo == 1) p.setStyle(Paint.Style.FILL);
         }
 
         @Override
         protected void onDraw(Canvas cv) {
             float w = getWidth(), hgt = getHeight();
             float cx = w / 2f, cy = hgt / 2f;
+            if (estilo == 1) {
+                cv.drawCircle(cx, cy, Math.max(2.2f, w * 0.085f), p);
+                return;
+            }
+            if (estilo == 2) {
+                float d = Math.min(w, hgt) * 0.42f, gap = Math.min(w, hgt) * 0.08f;
+                p.setStyle(Paint.Style.STROKE);
+                cv.drawLine(cx - d, cy, cx - gap, cy, p);
+                cv.drawLine(cx + gap, cy, cx + d, cy, p);
+                cv.drawLine(cx, cy - d, cx, cy - gap, p);
+                cv.drawLine(cx, cy + gap, cx, cy + d, p);
+                return;
+            }
             float r = Math.min(w, hgt) * 0.28f;
             cv.drawCircle(cx, cy, r, p);
             cv.drawLine(cx - r * 1.45f, cy, cx - r * 0.35f, cy, p);
@@ -537,7 +593,7 @@ public class PanelService extends Service {
         cab.addView(texto("GAME ASSISTANT", 9, 0xFF7FE9FF, true));
         caja.addView(cab, ancho(0));
 
-        TextView sub = texto("Pestaña pegada al borde: arrástrala y tócala para abrir/cerrar · entrena y mira tu sensibilidad aquí mismo, sin salir del juego", 9.5f, 0xFF8FB4EA, false);
+        TextView sub = texto("Pestaña pegada al borde derecho: arrástrala en vertical y tócala para abrir/cerrar · entrena y mira tu sensibilidad aquí mismo, sin salir del juego", 9.5f, 0xFF8FB4EA, false);
         caja.addView(sub, ancho(3));
 
         txtStats = texto("Leyendo estado del teléfono…", 13, 0xFFEAF4FF, true);
@@ -571,7 +627,7 @@ public class PanelService extends Service {
         btnHud = boton("", 0xFF122056, 0xFF0B1740, 0xFFFFFFFF, 0xFF23418F, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (hudActivo) quitarHud(); else mostrarHud();
+                if (hudActivo) quitarHud(true); else mostrarHud();
             }
         });
         actualizarBtnHud();
@@ -838,10 +894,13 @@ public class PanelService extends Service {
             String al = alm != null ? ("Almacenamiento " + alm.optInt("pct", 0) + "% · " + alm.optDouble("libreGb", 0) + " GB libres\n") : "";
             long swap = e.optLong("swapUsadoMb", 0);
             double hz = e.optDouble("refrescoHz", 0);
+            boolean ahorro = e.optBoolean("ahorroBateria", false);
             s = "RAM " + ramPct + "% · " + libreMb + " de " + totalMb + " MB libres"
                     + (swap > 0 ? " · RAM Plus " + swap + " MB" : "") + "\n"
                     + (hz > 0 ? "Pantalla " + (Math.round(hz) == hz ? String.valueOf(Math.round(hz)) : String.valueOf(hz)) + " Hz · " : "")
-                    + "Batería " + b + "\n" + al + "Toca la pestaña ⚡ del borde para abrir/cerrar";
+                    + "Batería " + b + "\n"
+                    + (ahorro ? "Ahorro de batería: ACTIVADO (baja rendimiento)\n" : "")
+                    + al + "Toca la pestaña ⚡ del borde derecho para abrir/cerrar";
         } catch (Throwable t) {
             s = "No se pudo leer RAM/batería";
         }
@@ -860,6 +919,7 @@ public class PanelService extends Service {
                 public void run() {
                     if (!vivo) return;
                     actualizarStats();
+                    sincronizarHud();
                     if (h != null) h.postDelayed(this, 1000);
                 }
             };

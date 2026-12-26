@@ -368,6 +368,7 @@
 
 <nav>
   <button data-tab="inicio" class="on"><span class="ic">🏠</span>Inicio</button>
+  <button data-tab="gamer"><span class="ic">🎮</span>Gamer</button>
   <button data-tab="apps"><span class="ic">📦</span>Apps</button>
   <button data-tab="booster"><span class="ic">🚀</span>Booster</button>
   <button data-tab="entreno"><span class="ic">🎯</span>Entreno</button>
@@ -383,6 +384,9 @@
   const S = { tab:"inicio", estado:null, estadoBooster:null, apps:[], permiso:false, filtro:"grandes", q:"",
               carga:true, juegos:[], juegosCarga:true, boost:null, ocupado:false, pro:null,
               foco:{cargando:true, policy:false, activo:false, guardado:false},
+              gamer:{ahorroBateria:false, escrituraOk:false, overlayPermiso:false, panelActivo:false,
+                     autoPanel:false, hud:false, hudEstilo:0, refrescoHz:0},
+              gcfg:{foco:true, panel:true, juego:""},
               bgAuto:{activo:false, intervaloSeg:30, notifOk:true, sinRestriccionBateria:true, carga:true} };
   const $ = (s, r) => (r||document).querySelector(s);
   const view = $("#view");
@@ -417,9 +421,20 @@
         cargarBg(false);
         cargarPro(false);
         cargarFoco(false);
+        cargarGamer(false);
       }
     }catch(e){ S.estado = S.estado || null; }
     if(render!==false) pintar();
+  }
+  function cargarGamer(render){
+    try{
+      if(nat && nat.estadoGamer){
+        const g = JSON.parse(nat.estadoGamer());
+        S.gamer = Object.assign({ahorroBateria:false, escrituraOk:false, overlayPermiso:false, panelActivo:false,
+                                 autoPanel:false, hud:false, hudEstilo:0, refrescoHz:0}, S.gamer, g || {});
+      }
+    }catch(e){}
+    if(render) pintar();
   }
   function cargarFoco(render){
     try{
@@ -483,6 +498,7 @@
       S.tab = t;
       document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on", b.dataset.tab===t));
       if(t==="pro" || t==="entreno") cargarPro(false);
+      if(t==="gamer"){ cargarGamer(false); cargarJuegos(false); }
       pintar(); window.scrollTo(0,0);
       if(t==="booster" && !S.juegos.length) cargarJuegos(true);
       if(t==="inicio" || t==="booster") cargarBg(false);
@@ -657,23 +673,86 @@
         S.pro.sesiones = []; pintar(); toast("Historial Pro borrado");
       }
     },
+    // ---------------- MACRA Gamer (v2.1.0) ----------------
+    gamerJuego(pkg){ S.gcfg.juego = pkg; pintar(); },
+    gamerOpt(k){ if(k==="foco") S.gcfg.foco = !S.gcfg.foco; else if(k==="panel") S.gcfg.panel = !S.gcfg.panel; pintar(); },
+    gamerAhorro(activar){
+      if(!nat || !nat.setAhorroBateria) return;
+      if(!activar && !confirm("¿Quitar el ahorro de batería?\n\nAndroid baja el rendimiento del cel con el ahorro encendido. MACRA lo apagará solo cuando tú lo decidas; puedes volver a activarlo cuando quieras.")) return;
+      if(activar && !confirm("¿Volver a activar el ahorro de batería de Android?")) return;
+      try{
+        const r = JSON.parse(nat.setAhorroBateria(!!activar));
+        if(r.necesitaPermiso) toast("Falta el permiso de ajustes del sistema: conecta el cel por USB y usa «Instalar APK por USB» en MACRA PC.");
+        else if(r.ok) toast(r.activo ? "🔋 Ahorro de batería activado otra vez" : "⚡ Ahorro de batería desactivado: el cel queda con rendimiento completo para jugar");
+        else toast("No se pudo cambiar: " + (r.error||"revisa el permiso"));
+      }catch(e){ toast("Error: " + e); }
+      cargarGamer(true);
+    },
+    gamerHud(){
+      if(!nat || !nat.setHud) return;
+      try{
+        const activo = !!(S.gamer && S.gamer.hud);
+        const r = JSON.parse(nat.setHud(!activo));
+        if(r.necesitaPermiso){ toast("Concede «Aparecer sobre otras apps» y vuelve a intentar: la mira vive en la ventana flotante."); return; }
+        toast(r.ok ? (!activo ? "🎯 Mira flotante encendida: está centrada en la pantalla y no se puede tocar" : "🎯 Mira flotante apagada") : ("No se pudo: " + (r.error||"")));
+      }catch(e){ toast("Error: " + e); }
+      cargarGamer(true);
+    },
+    gamerHudEstilo(n){
+      if(!nat || !nat.setHudEstilo) return;
+      try{ nat.setHudEstilo(Number(n)); }catch(e){}
+      cargarGamer(true);
+      toast("🎯 Mira: " + ["Aro con marcas","Punto","Cruz"][Number(n)]);
+    },
+    cockpit(pkg, nombre){
+      if(!nat || S.ocupado || !pkg) return;
+      S.ocupado = true;
+      toast("🎮 Cockpit: optimizando antes de abrir " + nombre + "…");
+      setTimeout(()=>{
+        const extra = [];
+        try{
+          const r = JSON.parse(nat.boost());
+          if(r.error) extra.push("boost con aviso");
+          else extra.push((r.liberadoMb||0) + " MB liberados");
+        }catch(e){ extra.push("boost no disponible"); }
+        try{
+          if(S.gcfg.foco && nat.setFoco){
+            const f = JSON.parse(nat.setFoco(true));
+            if(f.ok && f.activo) extra.push("No molestar ✓");
+            else if(f.necesitaPermiso) extra.push("Foco sin permiso");
+          }
+        }catch(e){}
+        try{
+          const g = S.gamer || {};
+          if(S.gcfg.panel && !g.panelActivo && g.overlayPermiso && nat.iniciarPanel){
+            const p = JSON.parse(nat.iniciarPanel());
+            if(p.ok) extra.push("panel lateral ✓");
+          }
+        }catch(e){}
+        S.ocupado = false;
+        try{ cargarEstado(false); }catch(e){}
+        toast("🚀 Cockpit listo (" + extra.join(" · ") + "). Abriendo " + nombre + "…");
+        pintar();
+        setTimeout(()=>{ try{ nat.abrirJuego(pkg); }catch(e){} }, 700);
+      }, 150);
+    },
     panelToggle(){
       if(!nat) return;
       try{
         const activo = !!(S.pro && S.pro.info && S.pro.info.panelActivo);
         if(activo){
-          nat.detenerPanel(); toast("Panel flotante apagado"); cargarPro(true);
+          nat.detenerPanel(); toast("Panel flotante apagado"); cargarGamer(false); cargarPro(true);
         }else{
           const r = JSON.parse(nat.iniciarPanel());
           if(r.necesitaPermiso){ toast("Concede «Aparecer sobre otras apps» y vuelve: el panel se abrirá solo."); return; }
-          toast(r.ok ? "⚡ Panel lateral activado. Busca la pestaña ⚡ pegada al borde de tu pantalla." : ("No se pudo abrir el panel: " + (r.error||"revisa el permiso")));
-          cargarPro(true);
+          toast(r.ok ? "⚡ Panel lateral activado. Busca la pestaña ⚡ pegada al borde derecho de tu pantalla." : ("No se pudo abrir el panel: " + (r.error||"revisa el permiso")));
+          cargarGamer(false); cargarPro(true);
         }
       }catch(e){ toast("Error con el panel: " + e); }
     },
     panelAuto(v){
       if(!nat) return;
-      try{ nat.setAutoPanel(!!v); cargarPro(true); toast(v ? "Auto-inicio del panel al abrir juegos: ACTIVADO" : "Auto-inicio del panel: desactivado"); }catch(e){ toast("Error: " + e); }
+      try{ nat.setAutoPanel(!!v); cargarGamer(false); cargarPro(true); toast(v ? "Auto-inicio del panel al abrir juegos: ACTIVADO" : "Auto-inicio del panel: desactivado"); }catch(e){ toast("Error: " + e); }
     },
     entrenoEnVivo(){
       if(!nat) return;
@@ -771,6 +850,132 @@
       <h3>Apps de usuario más pesadas</h3>
       ${ top.length ? top.map(a=>filaApp(a)).join("") : `<div class="empty">${S.carga?"Cargando apps…":"Sin apps de usuario."}</div>` }
       <button class="btn ghost" onclick="MacraAcciones.setTab('apps')">Ver todas las apps →</button>
+    </div>`;
+  }
+
+  // ---------------------------------------------------------------- GAMER (v2.1.0)
+  function vistaGamer(){
+    const e = S.estado || {};
+    const g = S.gamer || {};
+    const p = S.pro || { info:{}, cfg:{} };
+    const disp = dispInfo(p.info || {});
+    const gc = S.gcfg;
+    const juegos = S.juegos || [];
+    const sel = juegos.find(j=>j.paquete===gc.juego) || null;
+    const panelOn = !!g.panelActivo;
+    const ahorro = !!g.ahorroBateria;
+    const hudOn = !!g.hud;
+    const estilo = Math.max(0, Math.min(2, Number(g.hudEstilo)||0));
+    const overlayOk = !!g.overlayPermiso;
+    const temp = Number(e.bateriaTempC)||0;
+    const nombreSel = sel ? sel.nombre : "tu juego";
+    const nombreJs = esc(nombreSel).replace(/'/g, "\\'");
+    const macraMb = e.apkKb ? (e.apkKb/1024).toFixed(2) : "0.13";
+    const estilos = ["Aro con marcas","Punto","Cruz"];
+
+    const chipsJuegos = juegos.length
+      ? `<div class="chips">${juegos.map(j=>`<button class="chip ${gc.juego===j.paquete?"on":""}" onclick="MacraAcciones.gamerJuego('${esc(j.paquete)}')">${esc(j.nombre)}</button>`).join("")}</div>`
+      : `<div class="empty">${S.juegosCarga ? "Buscando juegos instalados…" : "No encontré juegos con categoría «Juego». Instálalos desde Play Store o usa Booster → Boost + Jugar."}</div>`;
+
+    return `
+    <div class="hero">
+      <div class="tag">🎮 MACRA GAMER · MODO HYPER (v2.1.0)</div>
+      <div class="htitle">Tu cel en <span>modo gamer</span>, sin cuenta ni suscripción</div>
+      <div class="tech" style="margin-top:10px">
+        <div class="t ${temp>=40?"":"ok"}"><div class="ti">🌡️</div><div class="tt">Batería</div><div class="ts">${e.bateriaPct>=0?e.bateriaPct+"%":"—"}${temp>0?" · "+temp+" °C":""}</div></div>
+        <div class="t"><div class="ti">🧠</div><div class="tt">RAM</div><div class="ts">${e.ramPct||0}% · ${e.ramLibreMb==null?"—":e.ramLibreMb} MB libres</div></div>
+        <div class="t ${ahorro?"":"ok"}"><div class="ti">🔋</div><div class="tt">Ahorro batería</div><div class="ts">${ahorro?"ACTIVADO":"desactivado"}</div></div>
+      </div>
+      <div class="fine" style="margin-top:8px">${esc(disp.modelo)} · ${disp.pulgadas}" · ${Math.round(disp.refrescoHz)} Hz · Android ${esc(disp.android)}. Todo lo de aquí es real y sin root: nada de aimbot, macros, accesibilidad ni tocar ajustes del juego.</div>
+    </div>
+
+    <div class="card">
+      <h3>🚀 Cockpit · lanza tu juego con todo listo</h3>
+      ${chipsJuegos}
+      <div class="chips" style="padding-bottom:2px">
+        <button class="chip ${gc.foco?"on":""}" onclick="MacraAcciones.gamerOpt('foco')">${gc.foco?"✓":"○"} Foco (No molestar)</button>
+        <button class="chip ${gc.panel?"on":""}" onclick="MacraAcciones.gamerOpt('panel')">${gc.panel?"✓":"○"} Panel lateral derecho</button>
+      </div>
+      <button class="btn boost" onclick="MacraAcciones.cockpit('${esc(sel?sel.paquete:"")}', '${nombreJs}')" ${(!sel||S.ocupado)?"disabled style='opacity:.45'":""}>🎮 COCKPIT: BOOST + ABRIR JUEGO</button>
+      <div class="fine" style="margin-top:8px">Elegiste <b>${esc(nombreSel)}</b>. Un toque: <b>Hyper Boost</b> (cierra apps de fondo sin tocar tu juego, limpia la caché de MACRA y deja animaciones en 0), activa <b>No molestar</b> si lo marcaste y abre tu juego. Si el panel lateral no está encendido y lo marcaste, lo enciende (necesita «Aparecer sobre otras apps»). Como el Cockpit de Hypra, pero sin registro, sin anuncios y sin Hypra Pro.</div>
+    </div>
+
+    <div class="card">
+      <h3>🔋 Rendimiento · ahorro de batería de Android</h3>
+      <div class="vig ${ahorro?"":"on"}">
+        <div class="vig-top">
+          <div class="vig-dot"></div>
+          <div class="info">
+            <div class="name">${ahorro ? "🔋 Ahorro de batería ACTIVADO" : "⚡ Ahorro de batería desactivado"}</div>
+            <div class="meta">${ahorro ? "Android está limitando el rendimiento para ahorrar batería; quítalo antes de jugar" : "El cel tiene rendimiento completo para el juego"}</div>
+          </div>
+          ${g.escrituraOk
+            ? `<button class="vig-btn ${ahorro?"":"off"}" onclick="MacraAcciones.gamerAhorro(${ahorro?"false":"true"})">${ahorro?"Quitar":"Activar"}</button>`
+            : `<button class="vig-btn" onclick="MacraAcciones.ajustesDesarrollador()">Ver ajustes</button>`}
+        </div>
+        <div class="vig-extra">${g.escrituraOk
+          ? `MACRA cambia solo la clave <code>low_power</code>, la misma de «Ahorro de batería» en Ajustes. En el A07 de prueba lo comprobamos: al cambiarla, Android actualiza <b>mSettingBatterySaverEnabled</b> al instante. Apagar el ahorro <b>evita que el CPU/GPU se limiten</b> (gasta un poco más de batería). MACRA te pregunta antes y puedes volver a activarlo cuando quieras.`
+          : `Para leer y cambiar el ahorro de batería, MACRA necesita <b>WRITE_SECURE_SETTINGS</b>: conecta el cel a la PC por USB una vez y usa <b>MACRA PC → Boost Android → Instalar APK por USB</b> (o <code>adb shell pm grant com.macra.mobile android.permission.WRITE_SECURE_SETTINGS</code>).`}</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>🎯 Mira flotante · Crosshair Studio MACRA</h3>
+      <div class="vig ${hudOn?"on":""}">
+        <div class="vig-top">
+          <div class="vig-dot"></div>
+          <div class="info">
+            <div class="name">${hudOn ? "🎯 Mira flotante encendida (" + estilos[estilo] + ")" : "🌙 Mira flotante apagada"}</div>
+            <div class="meta">${hudOn ? "Centrada en la pantalla, encima de tu juego · no recibe toques" : "Un punto de mira opcional para practicar tu puntería; no modifica el juego"}</div>
+          </div>
+          <button class="vig-btn ${hudOn?"off":""}" onclick="MacraAcciones.gamerHud()">${hudOn?"Quitar":"Encender"}</button>
+        </div>
+        <div class="vig-extra">Estilo de la mira (toca para cambiar):</div>
+      </div>
+      <div class="chips" style="margin-top:8px;padding-bottom:0">
+        ${estilos.map((n,i)=>`<button class="chip ${estilo===i?"on":""}" onclick="MacraAcciones.gamerHudEstilo(${i})">${n}</button>`).join("")}
+      </div>
+      <div class="fine" style="margin-top:8px">La mira vive en la <b>ventana flotante del panel</b> (permiso «Aparecer sobre otras apps»): si la enciendes sin el panel, MACRA lo enciende. Es solo visual: <b>no es aimbot</b>, no mueve la cámara ni toca el juego, y en iPhone no existe.${overlayOk?"":" <span style=\"color:#fde68a\">Falta conceder «Aparecer sobre otras apps».</span>"}</div>
+    </div>
+
+    <div class="card">
+      <h3>⚡ Panel lateral estilo OPPO Reno 6 Lite · borde derecho</h3>
+      <div class="vig ${panelOn?"on":""}">
+        <div class="vig-top">
+          <div class="vig-dot"></div>
+          <div class="info">
+            <div class="name">${panelOn ? "⚡ Panel lateral activo" : "🌙 Panel lateral apagado"}</div>
+            <div class="meta">${panelOn ? "Pestaña ⚡ pegada SIEMPRE al borde derecho: tócala para abrir/cerrar" : "Pestaña ⚡ fija a la derecha con RAM, batería, ahorro, BOOST, miras y entrenamiento"}</div>
+          </div>
+          <button class="vig-btn ${panelOn?"off":""}" onclick="MacraAcciones.panelToggle()">${panelOn?"Apagar":"Activar"}</button>
+        </div>
+        <div class="vig-extra">El panel entra desde la <b>derecha</b> (como el Game Assistant del OPPO Reno 6 Lite) y la pestaña solo se desliza en vertical por ese borde. Muestra RAM, RAM Plus, Hz, batería, temperatura y si el ahorro de batería está activo.${overlayOk?"":" <span style=\"color:#fde68a\">Falta conceder «Aparecer sobre otras apps».</span>"}</div>
+      </div>
+      <button class="btn ${g.autoPanel?"green":"ghost"}" onclick="MacraAcciones.panelAuto(${g.autoPanel?"false":"true"})">${g.autoPanel?"✅ Auto-inicio al abrir juegos: ACTIVADO":"Auto-inicio al abrir juegos: desactivado (tocar para activar)"}</button>
+    </div>
+
+    <div class="card">
+      <h3>🎯 Entrenar puntería, sensi y reflejos</h3>
+      <div class="row">
+        <button class="btn ghost" onclick="MacraAcciones.entrenoEnVivo()">🔥 Entreno EN VIVO</button>
+        <button class="btn ghost" onclick="MacraAcciones.setTab('pro')">🎚️ Sensi 0–200%</button>
+      </div>
+      <div class="fine" style="margin-top:8px">El entrenamiento EN VIVO corre dentro de la ventana flotante del panel, encima del juego (la ventana no abre la app ni pausa el juego). <b>Úsalo en la sala de entrenamiento o antes de entrar a partida, no en partida activa.</b> Tu sensibilidad y botón de disparo se calculan para este celular (${esc(disp.modelo)} · ${disp.pulgadas}" · ${Math.round(disp.refrescoHz)} Hz).</div>
+    </div>
+
+    <div class="card">
+      <h3>🆚 Hypra – For Gamers vs MACRA Gamer</h3>
+      <table class="tabla">
+        <tr><th>Hypra (reel de Instagram)</th><th>En MACRA v2.1.0</th></tr>
+        <tr><td>Cuenta + suscripción <b>Hypra Pro</b></td><td class="peso">Gratis, sin cuenta ni anuncios</td></tr>
+        <tr><td>Hyper Mode: panel flotante con stats</td><td>Panel lateral fijo al borde <b>derecho</b>: RAM, RAM Plus, Hz, batería, temperatura y ahorro</td></tr>
+        <tr><td>Cockpit: lanzar el juego</td><td><b>Cockpit</b>: Boost + Foco + panel + abrir juego</td></tr>
+        <tr><td>Focus / bloquear notificaciones</td><td><b>No molestar</b> real (API de Android); al quitarlo deja tu filtro como estaba</td></tr>
+        <tr><td>Crosshair Studio (miras)</td><td>Mira flotante: <b>aro, punto o cruz</b> (no recibe toques)</td></tr>
+        <tr><td>EQ de audio, señales de sonido, filtros de color, Replay Vault, ping/latencia</td><td>No se puede sin root o apps de sistema: MACRA no pide accesibilidad ni root y no lo finge</td></tr>
+        <tr><td>Peso: XAPK 12.4 MB (base 12.2 MB)</td><td class="peso">≈ ${macraMb} MB</td></tr>
+      </table>
+      <div class="fine">Analizamos el APK público de Hypra (v2.1.2, XAPK 12.4 MB con Kotlin, Compose, Firebase y facturación) para ver qué hace de verdad; MACRA copia lo honesto y lo adapta a este celular. Lo que depende del sistema o del juego no se promete.</div>
     </div>`;
   }
 
@@ -987,7 +1192,7 @@
 
     <div class="card"><h3>🧪 Los videos nuevos (Hypra, X-Boost, Shizuku, AxManager): qué sí tomó MACRA</h3>
       <div class="fine">Resumen de lo que muestran los videos que mandaste. MACRA copia lo que se puede hacer sin root ni permisos raros y te dice con claridad lo que no.</div>
-      <div class="tip"><b>Hypra – For Gamers (reel de Instagram):</b> muestra un “Hyper Mode” que prioriza rendimiento, pausa apps de fondo antes de lanzar el juego, un panel flotante <i>Command Center</i> con stats (Clarity/Endurance, Audio v2) y perfiles de sonido. <b>En MACRA:</b> ⚡ Hyper Boost (detecta tu juego en primer plano y no lo toca, pide cerrar solo apps de usuario en 2º plano, guarda/restaura animaciones y mide RAM y RAM Plus), <b>🎯 Foco</b> = No molestar (bloqueo de notificaciones real, se revierte al quitarlo) y el panel flotante con RAM, RAM Plus, Hz y batería. <b>No hace:</b> “Sound boosting” ni inyectar toques/macros; Hypra usa permisos y funciones que MACRA no pide.</div>
+      <div class="tip"><b>Hypra – For Gamers (reel de Instagram):</b> muestra un “Hyper Mode” que prioriza rendimiento, pausa apps de fondo antes de lanzar el juego, un panel flotante <i>Command Center</i> con stats (Clarity/Endurance, Audio v2) y perfiles de sonido. <b>En MACRA v2.1.0 (pestaña 🎮 Gamer):</b> panel lateral <b>siempre a la derecha</b> (RAM, RAM Plus, Hz, batería, temperatura y ahorro), <b>⚡ Hyper Boost</b> (detecta tu juego en primer plano y no lo toca; pide cerrar solo apps de usuario en 2º plano; guarda/restaura animaciones), <b>🎮 Cockpit</b> (Boost + Foco + panel + abrir juego), <b>🎯 Foco</b> = No molestar real, <b>🎯 mira flotante</b> (aro, punto o cruz), <b>🔋 quitar el ahorro de batería</b> con confirmación (clave <code>low_power</code>) y el entrenamiento de sensibilidad 0–200% en la ventana flotante. <b>No hace:</b> EQ de audio del sistema, señales visuales de sonido, filtros de color de pantalla, grabación/replay, medir ping del juego, “sound boosting” ni inyectar toques/macros; Hypra pide cuenta y Hypra Pro, MACRA no.</div>
       <div class="tip"><b>Game Space X-Boost (YouTube: “Nuevo Lanzador de Juegos”):</b> X-Boost con modo Performance, limpieza de RAM y bloqueo de notificaciones; ajustes de GPU (texturas “Speed First”), optimización táctil, aceleración de red y panel X-ARENA con FPS/CPU/temperatura y grabación. <b>En MACRA:</b> lo de RAM, notificaciones y panel flotante sí (sin FPS reales del juego: Android no los da a apps normales); <b>no hace:</b> filtrar texturas, “acelerar la red”, grabar pantalla ni bloquear llamadas entrantes. Los ajustes de GPU/red de esos videos dependen de root, Shizuku o del propio juego.</div>
       <div class="tip"><b>App con Shizuku (YouTube: “Optimiza cualquier juego”):</b> modos de optimización, motor OpenGL/Vulkan, API gráfica, Hz y DPI por app, cerrar apps, limpiar caché, programar optimizaciones y desinstalar apps de sistema. <b>En MACRA:</b> boost, caché propia, foco y desinstalar apps de usuario; <b>no hace:</b> cambiar el motor gráfico, el DPI, los Hz por app ni desinstalar apps del sistema: eso pide Shizuku/ADB/root. Si quieres Hz o DPI por app, usa esa app con Shizuku o los ajustes del celular. Para cierre forzado real y turbo de resolución/FPS, MACRA PC por USB (botón “Boost Android”).</div>
       <div class="tip"><b>AxManager: Void RAM, Tactil Pro y Game Scale (YouTube: “¿Tu Android se TRABA al JUGAR?”):</b> módulos sin root que liberan RAM, ajustan respuesta táctil/animaciones/refresco y reducen la resolución de juegos compatibles. <b>En MACRA:</b> RAM/animaciones/refresco (te lleva a Ajustes de pantalla para que subas los Hz) y el entrenamiento táctil para afinar sensi y botón; <b>no hace:</b> bajar la resolución interna del juego. Eso ya lo hace el turbo de MACRA PC con ADB o Game Booster en Samsung. Los resultados de esos videos dependen del celular; MACRA no promete FPS.</div>
@@ -1266,7 +1471,7 @@
           <div class="vig-dot"></div>
           <div class="info">
             <div class="name">${panelOn ? "⚡ Panel lateral activo" : "🌙 Panel lateral apagado"}</div>
-            <div class="meta">${panelOn ? "Pestaña ⚡ pegada al borde: arrástrala por el borde, pásala al otro lado si quieres y tócala para abrir el panel lateral" : "Pestaña lateral ⚡ con RAM, batería, BOOST y acceso a Pro"}</div>
+            <div class="meta">${panelOn ? "Pestaña ⚡ fija al borde derecho (estilo OPPO Reno 6 Lite): tócala para abrir/cerrar el panel" : "Pestaña lateral ⚡ a la derecha con RAM, batería, ahorro, BOOST, miras y acceso a Pro"}</div>
           </div>
           <button class="vig-btn ${panelOn ? "off" : ""}" onclick="MacraAcciones.panelToggle()">${panelOn ? "Apagar" : "Activar"}</button>
         </div>
@@ -1672,6 +1877,7 @@
     const d = $("#dev"); if(d) d.textContent = e ? (e.modelo||"") : "";
     if(T && T.activo) return; // durante el entrenamiento la arena se actualiza sola
     if(S.tab==="inicio") view.innerHTML = vistaInicio();
+    else if(S.tab==="gamer") view.innerHTML = vistaGamer();
     else if(S.tab==="apps") view.innerHTML = vistaApps();
     else if(S.tab==="booster") view.innerHTML = vistaBooster();
     else if(S.tab==="pro") view.innerHTML = vistaPro();
@@ -1687,7 +1893,7 @@
   document.addEventListener("visibilitychange", ()=>{
     if(!document.hidden){
       cargarEstado(false); cargarBg(false);
-      if(S.tab==="pro" || S.tab==="entreno"){ cargarPro(true); } else { cargarApps(true); }
+      if(S.tab==="pro" || S.tab==="entreno" || S.tab==="gamer"){ cargarGamer(false); cargarPro(true); } else { cargarApps(true); }
     }
   });
 

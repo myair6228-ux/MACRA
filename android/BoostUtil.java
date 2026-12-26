@@ -149,6 +149,7 @@ public final class BoostUtil {
             } catch (Throwable ignored) { }
             try { o.put("bateria", bateria(c)); } catch (Throwable ignored) { }
             try { o.put("almacenamiento", almacenamiento(c)); } catch (Throwable ignored) { }
+            try { o.put("ahorroBateria", ahorroBateriaActivo(c)); } catch (Throwable ignored) { }
         } catch (Throwable ignored) { }
         return o;
     }
@@ -207,6 +208,46 @@ public final class BoostUtil {
         } catch (Throwable t) {
             return false;
         }
+    }
+
+    // ------------------------------------------------------------------ Ahorro de bateria (rendimiento)
+    // Android baja el rendimiento del CPU/GPU cuando el "ahorro de bateria" esta encendido (en
+    // el A07 de prueba estaba en 1). Con WRITE_SECURE_SETTINGS (ADB una vez) MACRA puede
+    // leerlo y, solo si el usuario lo pide, apagarlo antes de jugar y volver a prenderlo.
+    // Solo toca la clave global "low_power": no cambia nada mas del sistema.
+
+    public static boolean ahorroBateriaActivo(Context c) {
+        try {
+            return Settings.Global.getInt(c.getContentResolver(), "low_power", 0) != 0;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    public static JSONObject setAhorroBateria(Context c, boolean activar) {
+        JSONObject o = new JSONObject();
+        try {
+            if (!puedeEscribirAjustes(c)) {
+                o.put("ok", false);
+                o.put("necesitaPermiso", true);
+                o.put("activo", ahorroBateriaActivo(c));
+                o.put("error", "Falta el permiso WRITE_SECURE_SETTINGS (conecta por USB y concédelo con MACRA PC)");
+                return o;
+            }
+            Settings.Global.putInt(c.getContentResolver(), "low_power", activar ? 1 : 0);
+            boolean ahora = ahorroBateriaActivo(c);
+            o.put("ok", ahora == activar);
+            o.put("activo", ahora);
+            o.put("escrituraOk", true);
+            if (ahora != activar) o.put("error", "Android no aplicó el cambio (revisa que no esté bloqueado por el fabricante)");
+        } catch (Throwable t) {
+            try {
+                o.put("ok", false);
+                o.put("activo", ahorroBateriaActivo(c));
+                o.put("error", String.valueOf(t.getMessage()));
+            } catch (Exception ignored) { }
+        }
+        return o;
     }
 
     // ------------------------------------------------------------------ Foco (No molestar)

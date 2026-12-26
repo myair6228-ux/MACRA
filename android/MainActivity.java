@@ -827,5 +827,78 @@ public class MainActivity extends Activity {
             } catch (Throwable ignored) { }
             return estadoPanel();
         }
+
+        // ------------------------------------------------------------------
+        // MACRA Gamer (v2.1.0): ahorro de bateria y mira flotante
+        // ------------------------------------------------------------------
+
+        /** Estado para la pestana Gamer: ahorro de bateria, panel, mira y refresco. */
+        @JavascriptInterface
+        public String estadoGamer() {
+            JSONObject o = new JSONObject();
+            try {
+                o.put("ahorroBateria", BoostUtil.ahorroBateriaActivo(MainActivity.this));
+                o.put("escrituraOk", BoostUtil.puedeEscribirAjustes(MainActivity.this));
+                o.put("overlayPermiso", Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(MainActivity.this));
+                o.put("panelActivo", PanelService.estaActivo(MainActivity.this));
+                o.put("autoPanel", autoPanelActivo());
+                o.put("hud", PanelService.hudPreferido(MainActivity.this));
+                o.put("hudEstilo", PanelService.hudEstilo(MainActivity.this));
+                try {
+                    WindowManager wg = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
+                    if (wg != null && wg.getDefaultDisplay() != null) {
+                        o.put("refrescoHz", Math.round(wg.getDefaultDisplay().getRefreshRate() * 10) / 10.0);
+                    }
+                } catch (Throwable ignored) { }
+            } catch (Throwable e) {
+                try { o.put("error", String.valueOf(e.getMessage())); } catch (Exception ignored) { }
+            }
+            return o.toString();
+        }
+
+        /** Apaga o vuelve a prender el ahorro de bateria de Android (solo baja rendimiento). */
+        @JavascriptInterface
+        public String setAhorroBateria(boolean activar) {
+            return BoostUtil.setAhorroBateria(MainActivity.this, activar).toString();
+        }
+
+        /** Enciende/apaga la mira flotante; si se enciende y el panel no corre, lo enciende. */
+        @JavascriptInterface
+        public String setHud(boolean activo) {
+            JSONObject o = new JSONObject();
+            try {
+                PanelService.guardarHud(MainActivity.this, activo);
+                if (activo && !PanelService.estaActivo(MainActivity.this)) {
+                    if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(MainActivity.this)) {
+                        o.put("ok", false);
+                        o.put("necesitaPermiso", true);
+                        o.put("hud", false);
+                        return o.toString();
+                    }
+                    Intent i = new Intent(MainActivity.this, PanelService.class);
+                    if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+                    PanelService.marcarActivo(MainActivity.this, true);
+                }
+                o.put("ok", true);
+                o.put("hud", activo);
+            } catch (Throwable e) {
+                try { o.put("ok", false); o.put("error", String.valueOf(e.getMessage())); } catch (Exception ignored) { }
+            }
+            return o.toString();
+        }
+
+        /** Cambia el estilo de la mira flotante: 0 = aro, 1 = punto, 2 = cruz. */
+        @JavascriptInterface
+        public String setHudEstilo(int estilo) {
+            JSONObject o = new JSONObject();
+            try {
+                PanelService.guardarHudEstilo(MainActivity.this, estilo);
+                o.put("ok", true);
+                o.put("hudEstilo", PanelService.hudEstilo(MainActivity.this));
+            } catch (Throwable e) {
+                try { o.put("ok", false); o.put("error", String.valueOf(e.getMessage())); } catch (Exception ignored) { }
+            }
+            return o.toString();
+        }
     }
 }
