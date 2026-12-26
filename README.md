@@ -181,3 +181,6 @@ python pc\optimizador_pc.py limpiar --dias 3
 ## 📄 Licencia
 
 MIT © 2026 Yosef Martinez
+
+## 💪 MACRA FIT (v1.0.0) — app aparte de entrenamiento en casa (Android + PC)
+Rutinas para hacer en casa sin equipo, 3–4 días de 20–30 min: abdomen y core seguro (con antebrazo), fútbol (resistencia, velocidad y pateo), taekwondo (movilidad, equilibrio y patadas) y recuperación activa con cuidado de pelvis (modo pelvis suave si hay dolor/tensión: omite dead bug, sprints, saltos y patadas altas). Incluye temporizador, progreso local y guía honesta (sin promesas mágicas ni sustituir al médico). Archivos: it/MACRA_FIT.apk y it/MACRA_FIT_PC.exe · release it-v1.0.0. Código fuente en it/android/ y it/android/pc_macra_fit_pc.py.

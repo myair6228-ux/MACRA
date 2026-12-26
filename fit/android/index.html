@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#080c16">
+<title>MACRA FIT · Entrenamiento en casa</title>
+<link rel="icon" href="data:,">
+<style>
+  :root{
+    --bg:#080c16; --bg2:#0c1220; --card:#111a2e; --card2:#16223a;
+    --line:rgba(120,170,255,.16); --txt:#eaf2ff; --dim:#9db2d4; --cyan:#00e5ff;
+    --pink:#ff2d78; --green:#36e08a; --amber:#ffc857; --blue:#3b82f6;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0; background:var(--bg); color:var(--txt); font-family:"Segoe UI",Roboto,system-ui,-apple-system,Arial,sans-serif; font-size:15px}
+  body{padding-bottom:84px}
+  .wrap{max-width:640px; margin:0 auto; padding:14px 14px 0}
+  .top{display:flex; align-items:center; justify-content:space-between; padding:4px 2px 10px}
+  .brand{font-weight:900; letter-spacing:.5px; font-size:13px; color:#bfe6ff}
+  .brand b{color:var(--cyan)}
+  .ver{font-size:11px; color:var(--dim); background:rgba(0,229,255,.08); border:1px solid var(--line); padding:3px 9px; border-radius:99px}
+  .hero{background:radial-gradient(120% 150% at 0% 0%, #18305a 0%, #0d1526 55%, #0a101d 100%); border:1px solid var(--line); border-radius:20px; padding:16px; position:relative; overflow:hidden}
+  .hero:after{content:""; position:absolute; right:-40px; top:-40px; width:170px; height:170px; background:radial-gradient(circle, rgba(255,45,120,.28), transparent 65%)}
+  .tag{display:inline-block; font-size:11px; font-weight:800; letter-spacing:1px; color:var(--cyan); border:1px solid rgba(0,229,255,.35); padding:4px 10px; border-radius:99px; background:rgba(0,229,255,.06)}
+  h1{font-size:25px; line-height:1.15; margin:10px 0 6px; font-weight:900}
+  h1 span{color:var(--cyan)}
+  .sub{color:var(--dim); font-size:13.5px; line-height:1.45; margin:0}
+  h3{font-size:15.5px; margin:0 0 8px; font-weight:800}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:18px; padding:15px; margin-top:13px}
+  .grid{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px}
+  .stat{background:var(--card2); border:1px solid var(--line); border-radius:15px; padding:11px 12px}
+  .stat .v{font-size:21px; font-weight:900; color:var(--cyan)}
+  .stat .l{font-size:11.5px; color:var(--dim); margin-top:2px}
+  .btn{display:block; width:100%; border:0; border-radius:14px; padding:14px 14px; font-size:15px; font-weight:800; cursor:pointer; margin-top:10px; color:#04121b; background:linear-gradient(135deg, var(--cyan), #4de3ff); box-shadow:0 6px 20px rgba(0,229,255,.22)}
+  .btn.pink{background:linear-gradient(135deg, var(--pink), #ff6aa3); color:#fff; box-shadow:0 6px 20px rgba(255,45,120,.22)}
+  .btn.green{background:linear-gradient(135deg, #1fbf74, #45e59a); color:#03140c; box-shadow:0 6px 20px rgba(54,224,138,.18)}
+  .btn.ghost{background:rgba(120,170,255,.09); color:var(--txt); box-shadow:none; border:1px solid var(--line)}
+  .btn.sm{padding:10px 12px; font-size:13.5px; width:auto; display:inline-block; margin:0}
+  .row{display:flex; gap:9px; flex-wrap:wrap; align-items:center}
+  .chips{display:flex; gap:8px; flex-wrap:wrap; margin:8px 0 2px}
+  .chip{border:1px solid var(--line); background:rgba(120,170,255,.07); color:var(--dim); border-radius:99px; padding:8px 13px; font-size:13px; font-weight:700; cursor:pointer}
+  .chip.on{background:rgba(0,229,255,.16); color:var(--cyan); border-color:rgba(0,229,255,.55)}
+  .fine{font-size:12px; color:var(--dim); line-height:1.5; margin-top:8px}
+  .warn{background:rgba(255,200,87,.08); border:1px solid rgba(255,200,87,.3); color:#ffe2a1; border-radius:14px; padding:12px; font-size:12.5px; line-height:1.5; margin-top:10px}
+  .ok{background:rgba(54,224,138,.08); border:1px solid rgba(54,224,138,.3); color:#c8ffe3; border-radius:14px; padding:12px; font-size:12.5px; line-height:1.5; margin-top:10px}
+  .bad{background:rgba(255,45,120,.09); border:1px solid rgba(255,45,120,.32); color:#ffc9dd; border-radius:14px; padding:12px; font-size:12.5px; line-height:1.5; margin-top:10px}
+  .day{display:flex; gap:12px; align-items:center; background:var(--card2); border:1px solid var(--line); border-radius:15px; padding:12px; margin-top:9px; cursor:pointer}
+  .day .emo{font-size:25px; width:36px; text-align:center}
+  .day .info{flex:1; min-width:0}
+  .day .n{font-weight:800; font-size:14px}
+  .day .m{font-size:12px; color:var(--dim); margin-top:2px}
+  .day .go{font-size:12px; font-weight:800; color:var(--cyan); white-space:nowrap}
+  .li{display:flex; gap:10px; padding:8px 0; border-bottom:1px dashed var(--line)}
+  .li:last-child{border-bottom:0}
+  .li .num{width:24px; height:24px; border-radius:50%; background:rgba(0,229,255,.12); color:var(--cyan); display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:800; flex:none; margin-top:1px}
+  .li .tt{font-weight:700; font-size:13.5px}
+  .li .dd{font-size:12px; color:var(--dim); margin-top:2px; line-height:1.4}
+  .li.done .num{background:rgba(54,224,138,.2); color:var(--green)}
+  .li.now .tt{color:var(--cyan)}
+  nav{position:fixed; left:0; right:0; bottom:0; background:rgba(8,12,22,.94); backdrop-filter:blur(12px); border-top:1px solid var(--line); display:flex; justify-content:center; z-index:50; padding-bottom:env(safe-area-inset-bottom)}
+  nav .in{display:flex; width:100%; max-width:640px}
+  nav button{flex:1; background:none; border:0; color:var(--dim); font-size:10.5px; font-weight:700; padding:9px 2px 10px; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:3px}
+  nav button .ic{font-size:19px; line-height:1}
+  nav button.on{color:var(--cyan)}
+  nav button.on .ic{filter:drop-shadow(0 0 8px rgba(0,229,255,.6))}
+  .timer{font-size:56px; font-weight:900; text-align:center; letter-spacing:1px; color:var(--cyan); font-variant-numeric:tabular-nums; margin:6px 0 2px}
+  .timer.reps{color:#fff}
+  .prog{height:7px; background:rgba(120,170,255,.14); border-radius:99px; overflow:hidden; margin:10px 0 4px}
+  .prog i{display:block; height:100%; background:linear-gradient(90deg, var(--cyan), var(--pink)); border-radius:99px; transition:width .3s}
+  .exbig{font-size:19px; font-weight:900; text-align:center; margin-top:8px}
+  .exdesc{font-size:13px; color:var(--dim); text-align:center; line-height:1.5; margin-top:6px; min-height:38px}
+  .step-tag{display:inline-block; font-size:11px; font-weight:800; color:var(--cyan); letter-spacing:.6px; text-transform:uppercase}
+  .toast{position:fixed; left:50%; bottom:96px; transform:translateX(-50%) translateY(20px); background:#0f1d33; border:1px solid rgba(0,229,255,.4); color:#eaf2ff; padding:11px 16px; border-radius:99px; font-size:13px; font-weight:700; opacity:0; transition:.25s; pointer-events:none; z-index:99; max-width:90%; text-align:center}
+  .toast.on{opacity:1; transform:translateX(-50%) translateY(0)}
+  .tabs{display:flex; gap:8px; margin-top:10px; flex-wrap:wrap}
+  table{width:100%; border-collapse:collapse; font-size:12.5px}
+  td,th{padding:7px 6px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top}
+  th{color:var(--cyan); font-size:11.5px; text-transform:uppercase; letter-spacing:.5px}
+  code{background:rgba(120,170,255,.12); padding:1px 5px; border-radius:6px; font-size:12px}
+  .hist{display:flex; justify-content:space-between; gap:8px; padding:8px 0; border-bottom:1px dashed var(--line); font-size:13px}
+  .hist:last-child{border-bottom:0}
+  .hist small{color:var(--dim)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="brand">MACRA <b>FIT</b> · ENTRENA EN CASA</div>
+    <div class="ver">v1.0.0</div>
+  </div>
+  <div id="view"></div>
+  <div class="fine" style="text-align:center; margin:18px 0 8px">Hecho con orgullo por <b>PGAMPLEYS</b> · @pgampleys<br>MACRA FIT no sustituye atención médica ni promete resultados mágicos.</div>
+</div>
+<nav><div class="in">
+  <button data-tab="inicio" class="on"><span class="ic">🏠</span>Inicio</button>
+  <button data-tab="plan"><span class="ic">📅</span>Plan</button>
+  <button data-tab="entrenar"><span class="ic">🏋️</span>Entrenar</button>
+  <button data-tab="progreso"><span class="ic">📈</span>Progreso</button>
+  <button data-tab="guia"><span class="ic">📖</span>Guía</button>
+</div></nav>
+<div class="toast" id="toast"></div>
+<script>
+"use strict";
+(function(){
+  const KEY = "macra_fit_v1";
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+  const DEF = { perfil:{ dias:4, pelvis:true }, historial:[], racha:0, ultimaFecha:null, totalMin:0 };
+  function cargar(){
+    try{
+      const raw = localStorage.getItem(KEY);
+      if(!raw) return JSON.parse(JSON.stringify(DEF));
+      const o = JSON.parse(raw);
+      return Object.assign(JSON.parse(JSON.stringify(DEF)), o, { perfil: Object.assign({dias:4, pelvis:true}, o.perfil||{}) });
+    }catch(e){ return JSON.parse(JSON.stringify(DEF)); }
+  }
+  function guardar(){ try{ localStorage.setItem(KEY, JSON.stringify(S.data)); }catch(e){} }
+  const S = { tab:"inicio", data:cargar(), ses:null, timer:null };
+
+  // ------------------------------------------------------------------ PLAN
+  // Cada ejercicio: n nombre, seg (si es por tiempo) o reps (texto/numero), d descripción, e = evitar si hay dolor de pelvis
+  const EJ = {
+    abdomen: { id:"abdomen", emoji:"🔥", nombre:"Abdomen y core seguro", min:22, enfoque:"Abdomen definido, zona media fuerte y espalda protegida",
+      lista:[
+        { n:"Respiración diafragmática", seg:60, d:"Acuéstate o siéntate. Inhala por la nariz llevando el aire al abdomen 4 s y exhala suave 6 s. Relaja la pelvis." },
+        { n:"Marcha suave en el lugar", seg:60, d:"Camina en el sitio sin brincar, brazos relajados, para entrar en calor." },
+        { n:"Dead bug (bicho muerto)", reps:"10 por lado", seg:0, evitar:true, d:"Acostado boca arriba, espalda baja pegada al piso. Baja un brazo y la pierna contraria lentamente; regresa y cambia. Si la pelvis molesta, no lo hagas." },
+        { n:"Plancha frontal con rodillas", seg:25, d:"Apoya antebrazos y rodillas, cuerpo en línea recta, abdomen apretado y glúteos suaves. Respira sin aguantar el aire. 3 rondas." },
+        { n:"Plancha lateral con rodillas", seg:20, d:"De lado, antebrazo en el piso, rodillas flexionadas, cadera levantada. 2 rondas por lado." },
+        { n:"Elevaciones de rodillas acostado", reps:"12", d: "Boca arriba, rodillas dobladas; sube las rodillas hacia el pecho sin balancear y baja lento." },
+        { n:"Bird dog", reps:"8 por lado", d:"En cuatro puntos, extiende brazo y pierna contrarios sin arquear la espalda. Cambia de lado con control." },
+        { n:"Puente de glúteo suave", reps:"12", d:"Boca arriba, pies al piso. Sube la cadera apretando glúteos; baja sin forzar la zona lumbar." },
+        { n:"Antebrazo: exprimir toalla", seg:30, d:"Sostén una toalla enrollada con fuerza 10 s y afloja, repitiendo. 2 rondas. También puedes usar una botella de agua con curl de muñeca lento." },
+        { n:"Respiración y relajación", seg:90, d:"Exhala largo, suelta hombros, mandíbula y pelvis. Termina sin prisa." }
+      ] },
+    futbol: { id:"futbol", emoji:"⚽", nombre:"Fútbol: resistencia, velocidad y pateo", min:27, enfoque:"Aguante, arranque corto y patada con ambas piernas",
+      lista:[
+        { n:"Calentamiento: marcha y círculos de tobillo", seg:90, d:"Camina en el sitio y gira tobillos, rodillas y cadera hacia ambos lados." },
+        { n:"Rodillas altas en el lugar", seg:20, d:"Ritmo medio, torso firme. 3 rondas con 30 s de descanso." },
+        { n:"Talones a los glúteos", seg:20, d:"Eleva los talones rápido sin inclinarte. 3 rondas." },
+        { n:"Sprint en el lugar", seg:12, evitar:true, d:"Carrera rápida en el sitio con brazos fuertes. 4 rondas con 25 s de pausa. Si hay dolor de pelvis, cámbialo por marcha rápida." },
+        { n:"Saltos laterales suaves", seg:20, evitar:true, d:"Salta de un lado a otro con poca altura, cayendo suave. 2 rondas. Si la pelvis molesta, haz pasos laterales rápidos sin salto." },
+        { n:"Sentadilla con silla", reps:"12", d:"Toca la silla con la cadera y sube apretando piernas y glúteos. Espalda larga. 3 rondas." },
+        { n:"Zancada alterna", reps:"8 por pierna", d:"Paso al frente, baja la rodilla de atrás y regresa. Apóyate en la pared si pierdes equilibrio." },
+        { n:"Pases contra la pared (ambas piernas)", reps:"12 por pierna", d:"Pie de apoyo firme, golpea la pared a media altura con el interior del pie. Cambia de pierna. 2 rondas." },
+        { n:"Pateo controlado (empeine)", reps:"10 por pierna", evitar:true, d:"Balón o pelota ligera contra pared: golpe seco con el empeine, sin balanceo exagerado. Si duele la pelvis, sáltalo." },
+        { n:"Enfriamiento: caminar y estirar", seg:90, d:"Camina hasta que la respiración baje y estira cuádriceps, gemelos y aductores sin rebotes." }
+      ] },
+    taekwondo: { id:"taekwondo", emoji:"🥋", nombre:"Taekwondo: movilidad, equilibrio y patadas", min:25, enfoque:"Cadera flexible, equilibrio y patada técnica",
+      lista:[
+        { n:"Movilidad de cadera 90/90", seg:45, d:"Sentado alterna las piernas en ángulos rectos y gira el torso suave, sin forzar la pelvis." },
+        { n:"Balanceo de piernas", reps:"10 por lado", d:"De pie, con apoyo en la pared, balancea la pierna al frente y atrás cómodamente." },
+        { n:"Equilibrio en un pie", seg:30, d:"Sostén 30 s por pierna con el core firme. Si cuesta, apoya un dedo en la pared." },
+        { n:"Patada frontal lenta", reps:"8 por pierna", evitar:true, d:"Sube la rodilla y extiende el frente de forma controlada, como en cámara lenta. Baja con equilibrio. Si duele la pelvis, reduce la altura." },
+        { n:"Patada lateral sostenida", seg:15, evitar:true, d:"Pierna de apoyo firme, eleva la otra al lado y sostén 10–15 s. 2 rondas por lado. Si la pelvis duele, haz solo abducción suave." },
+        { n:"Patada circular lenta", reps:"6 por pierna", evitar:true, d:"Gira la cadera llevando la pierna de fuera hacia dentro con técnica, no con impulso." },
+        { n:"Plancha lateral con rodillas", seg:20, d:"2 rondas por lado, abdomen activo y respiración continua." },
+        { n:"Giros de tronco de pie", reps:"12 por lado", d:"Rodillas suaves, gira con control sin tirones." },
+        { n:"Respiración y relajación", seg:90, d:"Inhala 4 s, exhala 6 s. Suelta la pelvis y la mandíbula." }
+      ] },
+    recuperacion: { id:"recuperacion", emoji:"🧘", nombre:"Recuperación activa y pelvis", min:18, enfoque:"Relajar la tensión de la pelvis, respirar y soltar el cuerpo",
+      lista:[
+        { n:"Respiración diafragmática", seg:180, d:"Acostado con rodillas dobladas. Inhala por la nariz 4 s sintiendo el abdomen; exhala lento 6 s. Nota cómo se relaja la zona del perineo; no hagas fuerza." },
+        { n:"Postura del niño suave", seg:60, d:"Arrodíllate con rodillas separadas y siéntate en los talones, brazos al frente. Una almohada en el abdomen o rodillas abiertas ayuda si da incomodidad." },
+        { n:"Happy baby suave", seg:60, evitar:true, d:"Boca arriba, sujeta los pies y balancea muy despacio. Si hay dolor o tensión en la pelvis, omitir." },
+        { n:"Inclinación de pelvis", reps:"10", d:"Boca arriba, rodillas flexionadas. Aprieta suavemente la parte baja del abdomen para aplanar la espalda contra el piso y suelta. Movimiento mínimo." },
+        { n:"Puente de glúteo isométrico", reps:"8", d:"Sube la pelvis un poco con glúteos y sostén 5 s. Sin forzar." },
+        { n:"Movilidad torácica sentado", reps:"10 por lado", d:"Sentado, gira el torso con las manos detrás de la cabeza, muy suave." },
+        { n:"Caminata tranquila", seg:300, d:"Camina 5 min a paso cómodo (en casa o al aire libre) y vuelve a respirar largo al terminar." }
+      ] }
+  };
+  const TODOS = ["abdomen","futbol","taekwondo","recuperacion"];
+  function diasActivos(){ return S.data.perfil.dias >= 4 ? TODOS : ["abdomen","futbol","taekwondo"]; }
+  function sugerido(){ const d = diasActivos(); return d[S.data.historial.length % d.length]; }
+  function filtrar(wk){
+    const pelvis = !!S.data.perfil.pelvis;
+    return wk.lista.filter(e => !(pelvis && e.evitar));
+  }
+  function duracionReal(wk){
+    let s = 0; const ex = filtrar(wk);
+    ex.forEach((e,i)=>{ s += (e.seg||25) + 6 + (i < ex.length-1 ? 20 : 0); });
+    return Math.max(1, Math.round(s/60));
+  }
+  function pasos(wk){
+    const ex = filtrar(wk); const arr = [];
+    ex.forEach((e,i)=>{
+      arr.push(Object.assign({ tipo:"ej" }, e));
+      if(i < ex.length-1) arr.push({ tipo:"desc", n:"Descanso", seg:20, d:"Respira profundo y prepárate para el siguiente ejercicio." });
+    });
+    return arr;
+  }
+
+  // ---------------------------------------------------------------- UI helpers
+  function toast(msg){
+    const t = $("toast"); t.textContent = msg; t.classList.add("on");
+    clearTimeout(toast._t); toast._t = setTimeout(()=>t.classList.remove("on"), 2400);
+  }
+  function fmt(s){ s = Math.max(0, Math.round(s)); const m = Math.floor(s/60); return m + ":" + String(s%60).padStart(2,"0"); }
+  function hoyISO(){ const d = new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+  function beep(freq, dur){
+    try{
+      const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return;
+      const ctx = beep.ctx || (beep.ctx = new AC());
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = freq || 880; o.type = "sine"; o.connect(g); g.connect(ctx.destination);
+      g.gain.setValueAtTime(0.0001, ctx.currentTime); g.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + (dur||0.18));
+      o.start(); o.stop(ctx.currentTime + (dur||0.2));
+    }catch(e){}
+  }
+  function vibrar(p){ try{ if(navigator.vibrate) navigator.vibrate(p || 60); }catch(e){} }
+
+  // ------------------------------------------------------------- NAVEGACIÓN
+  function setTab(t){
+    if(S.tab === "entrenar" && t !== "entrenar" && S.ses && S.ses.corriendo){ S.ses.corriendo = false; }
+    S.tab = t; pintar(); window.scrollTo(0,0);
+  }
+  function pintar(){
+    document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on", b.dataset.tab === S.tab));
+    const v = $("view");
+    if(S.tab === "inicio") v.innerHTML = vistaInicio();
+    else if(S.tab === "plan") v.innerHTML = vistaPlan();
+    else if(S.tab === "entrenar") v.innerHTML = vistaEntrenar();
+    else if(S.tab === "progreso") v.innerHTML = vistaProgreso();
+    else v.innerHTML = vistaGuia();
+  }
+
+  // ------------------------------------------------------------------ INICIO
+  function vistaInicio(){
+    const d = S.data, sug = EJ[sugerido()], hist = d.historial;
+    const ultima = hist.length ? hist[hist.length-1] : null;
+    const reto = ["Levi / Goku atlético","Fútbol y taekwondo","Pelvis sin tensión"];
+    return `
+    <div class="hero">
+      <div class="tag">💪 MACRA FIT · ENTRENA EN CASA</div>
+      <h1>Tu plan para un físico <span>atlético real</span></h1>
+      <p class="sub">Abdomen y músculo, antebrazo fuerte, resistencia y velocidad para fútbol, patadas de taekwondo y cuidado de la pelvis. En casa, sin equipo, ${d.perfil.dias} días por semana de 20–30 min. Sin cuenta, sin anuncios y sin promesas falsas.</p>
+      <div class="grid">
+        <div class="stat"><div class="v">${hist.length}</div><div class="l">sesiones completadas</div></div>
+        <div class="stat"><div class="v">🔥 ${d.racha}</div><div class="l">racha de días entrenando</div></div>
+        <div class="stat"><div class="v">${d.totalMin||0} min</div><div class="l">tiempo total entrenado</div></div>
+        <div class="stat"><div class="v">${d.perfil.dias} días</div><div class="l">por semana · ${d.perfil.pelvis ? "cuidado de pelvis" : "rutina completa"}</div></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>${sug.emoji} Entrenamiento sugerido para hoy</h3>
+      <div class="day" onclick="MacraFit.empezar('${sug.id}')">
+        <div class="emo">${sug.emoji}</div>
+        <div class="info"><div class="n">${esc(sug.nombre)}</div><div class="m">${duracionReal(sug)} min reales · ${sug.enfoque}</div></div>
+        <div class="go">EMPEZAR ›</div>
+      </div>
+      <button class="btn" onclick="MacraFit.empezar('${sug.id}')">▶️ Entrenar ahora (${duracionReal(sug)} min)</button>
+      <div class="fine">${ultima ? "Última sesión: " + esc(ultima.nombre) + " el " + esc(ultima.fecha) : "Aún no has completado ninguna sesión. ¡Hoy es buen día para la primera!"}${S.data.perfil.pelvis ? " · Estás en modo cuidado de pelvis: los ejercicios que cargan la zona se omiten." : ""}</div>
+    </div>
+    <div class="card">
+      <h3>📅 Tu semana (${diasActivos().length} días activos)</h3>
+      ${diasActivos().map((id,i)=>{ const w = EJ[id]; return `<div class="day" onclick="MacraFit.empezar('${id}')"><div class="emo">${w.emoji}</div><div class="info"><div class="n">Día ${i+1} · ${esc(w.nombre)}</div><div class="m">${duracionReal(w)} min · ${w.enfoque}</div></div><div class="go">›</div></div>`; }).join("")}
+      ${d.perfil.dias < 4 ? `<div class="fine">Con 3 días ya se ve progreso; el día de recuperación (🧘) lo puedes hacer cuando quieras, sobre todo si sientes tensión en la pelvis.</div>` : ""}
+      <div class="row" style="margin-top:10px"><button class="btn ghost sm" onclick="MacraFit.setTab('plan')">Ver el plan completo</button><button class="btn ghost sm" onclick="MacraFit.setTab('guia')">Guía y avisos</button></div>
+    </div>
+    <div class="warn">⚠️ <b>Antes de empezar:</b> si tienes dolor fuerte o que aumenta, fiebre, sangrado, mareos o un problema de pelvis diagnosticado, consulta primero a un médico o fisioterapeuta. MACRA FIT no diagnostica ni cura: te guía con ejercicios seguros y progresivos. Detente si un ejercicio te duele.</div>`;
+  }
+
+  // -------------------------------------------------------------------- PLAN
+  function vistaPlan(){
+    const p = S.data.perfil;
+    return `
+    <div class="hero">
+      <div class="tag">📅 TU PLAN</div>
+      <h1>3–4 días para <span>fútbol, abdomen y taekwondo</span></h1>
+      <p class="sub">Elige cuántos días entrenas y si necesitas cuidar la pelvis. Puedes cambiarlo cuando quieras; tu avance se guarda solo en este dispositivo.</p>
+      <div class="chips" style="margin-top:12px">
+        <button class="chip ${p.dias===3?"on":""}" onclick="MacraFit.setDias(3)">3 días / semana</button>
+        <button class="chip ${p.dias===4?"on":""}" onclick="MacraFit.setDias(4)">4 días / semana</button>
+      </div>
+      <div class="chips">
+        <button class="chip ${p.pelvis?"on":""}" onclick="MacraFit.setPelvis(true)">🛡️ Dolor o tensión en pelvis: SÍ (versión suave)</button>
+        <button class="chip ${!p.pelvis?"on":""}" onclick="MacraFit.setPelvis(false)">Sin molestia de pelvis: rutina completa</button>
+      </div>
+      <div class="fine">${p.pelvis ? "Modo cuidado activo: se omiten los ejercicios que suelen cargar la pelvis (dead bug, sprints, saltos y patadas altas). Se prioriza respiración, relajación y fuerza suave." : "Rutina completa activada. Si aparece dolor o tensión en la pelvis, activa el modo cuidado."}</div>
+    </div>
+    ${TODOS.map((id,i)=>{ const w = EJ[id]; const ex = filtrar(w); return `
+      <div class="card">
+        <h3>${w.emoji} ${i < (p.dias>=4?4:3) ? "Día " + (i+1) + " · " : ""}${esc(w.nombre)}</h3>
+        <div class="fine" style="margin-top:0">${w.enfoque} · ${duracionReal(w)} min reales${p.pelvis && ex.length !== w.lista.length ? " · modo pelvis suave" : ""}</div>
+        <button class="btn ghost sm" style="margin-top:8px" onclick="MacraFit.empezar('${id}')">▶️ Empezar</button>
+        <div style="margin-top:8px">
+          ${ex.map((e,k)=>`<div class="li"><div class="num">${k+1}</div><div><div class="tt">${esc(e.n)} <span style="color:var(--cyan);font-weight:800">· ${e.seg ? fmt(e.seg) : esc(e.reps)}</span></div><div class="dd">${esc(e.d)}</div></div></div>`).join("")}
+        </div>
+      </div>`; }).join("")}
+    <div class="warn">La constancia vale más que la intensidad: si un día no puedes, mueve el entrenamiento a mañana. El cuerpo delgado y fuerte tipo atleta de anime se construye en meses, con buena comida y descanso, nunca de un día para otro ni con esteroides.</div>`;
+  }
+
+  // ---------------------------------------------------------------- ENTRENAR
+  function vistaEntrenar(){
+    const s = S.ses;
+    if(!s){
+      const sug = EJ[sugerido()];
+      return `
+      <div class="hero"><div class="tag">🏋️ ENTRENAR</div><h1>Elige tu sesión de hoy</h1><p class="sub">Cada sesión te guía paso a paso con temporizador y descansos, sin salir de la app y sin necesidad de equipo.</p></div>
+      <div class="card">
+        <h3>${sug.emoji} Recomendado hoy: ${esc(sug.nombre)}</h3>
+        <div class="fine" style="margin-top:0">${duracionReal(sug)} min · ${sug.enfoque}</div>
+        <button class="btn" onclick="MacraFit.empezar('${sug.id}')">▶️ Empezar ${esc(sug.nombre)}</button>
+      </div>
+      <div class="card">
+        <h3>Otras sesiones</h3>
+        ${TODOS.map(id=>{ const w = EJ[id]; return `<div class="day" onclick="MacraFit.empezar('${id}')"><div class="emo">${w.emoji}</div><div class="info"><div class="n">${esc(w.nombre)}</div><div class="m">${duracionReal(w)} min · ${filtrar(w).length} ejercicios</div></div><div class="go">▶️</div></div>`; }).join("")}
+      </div>`;
+    }
+    const total = s.steps.length, st = s.steps[s.idx];
+    const restante = st.seg ? Math.max(0, Math.ceil(s.rest)) : null;
+    const pct = Math.round((s.idx / total) * 100);
+    return `
+    <div class="hero">
+      <div class="tag">${st.tipo === "desc" ? "⏸ DESCANSO" : "EJERCICIO " + (s.idx + 1) + " DE " + total}</div>
+      <div class="step-tag" style="margin-top:8px">${esc(s.nombre)} · ${esc(s.wk.nombre)}</div>
+      <div class="prog"><i style="width:${pct}%"></i></div>
+      ${st.seg
+        ? `<div class="timer" id="reloj">${fmt(restante)}</div>`
+        : `<div class="timer reps" id="reloj">${fmt(s.lap)}</div><div class="fine" style="text-align:center;margin-top:-4px">Tiempo en este ejercicio · haz <b>${esc(st.reps)}</b></div>`}
+      <div class="exbig">${st.tipo === "desc" ? "Respira y descansa" : esc(st.n)}</div>
+      <div class="exdesc">${esc(st.d)}</div>
+      ${st.tipo !== "desc" ? `<div class="ok" style="text-align:center">Meta: <b>${st.seg ? fmt(st.seg) : esc(st.reps)}</b>${s.pelvis ? " · modo pelvis suave activo" : ""}</div>` : ""}
+      <div class="row" style="margin-top:12px">
+        <button class="btn ghost sm" style="flex:1" onclick="MacraFit.pausa()">${s.corriendo ? "⏸ Pausar" : "▶️ Reanudar"}</button>
+        <button class="btn sm" style="flex:1.4" onclick="MacraFit.siguiente()">${s.idx >= total - 1 ? "✅ Terminar sesión" : (st.tipo === "desc" ? "Saltar descanso ›" : "Hecho ✓ / Siguiente")}</button>
+      </div>
+      <button class="btn ghost sm" style="width:100%; margin-top:8px" onclick="MacraFit.salir()">Salir sin guardar</button>
+    </div>
+    <div class="card">
+      <h3>Lista de la sesión</h3>
+      ${s.steps.map((x,i)=>{
+        const cls = i < s.idx ? "done" : (i === s.idx ? "now" : "");
+        return `<div class="li ${cls}"><div class="num">${i < s.idx ? "✓" : (i+1)}</div><div><div class="tt">${esc(x.n)} <span style="color:var(--cyan);font-weight:800">· ${x.seg ? fmt(x.seg) : esc(x.reps || "")}</span></div>${i === s.idx ? `<div class="dd">${esc(x.d)}</div>` : ""}</div></div>`;
+      }).join("")}
+    </div>`;
+  }
+  function tick(){
+    const s = S.ses; if(!s || !s.corriendo) return;
+    const st = s.steps[s.idx];
+    const ahora = Date.now();
+    const dt = Math.min(1, (ahora - (s.last || ahora)) / 1000);
+    s.last = ahora;
+    if(st.tipo === "desc" || (st.seg && st.seg > 0)){
+      s.rest -= dt;
+      if(s.rest <= 0){
+        beep(880, 0.18); vibrar(90);
+        s.idx++;
+        prepararPaso();
+        pintar();
+        return;
+      }
+      const r = $("reloj"); if(r) r.textContent = fmt(Math.ceil(s.rest));
+    } else {
+      s.lap += dt;
+      const r = $("reloj"); if(r) r.textContent = fmt(s.lap);
+    }
+  }
+  function prepararPaso(){
+    const s = S.ses; if(!s) return;
+    if(s.idx >= s.steps.length){ terminar(); return; }
+    const st = s.steps[s.idx];
+    if(st.seg && st.seg > 0 && !st.tipo) { /* nada */ }
+    s.rest = st.seg ? (st.tipo === "desc" ? st.seg : st.seg) : 0;
+    s.lap = 0;
+    s.last = Date.now();
+  }
+  function iniciarTimer(){
+    if(S.timer) clearInterval(S.timer);
+    S.timer = setInterval(tick, 250);
+  }
+  function terminar(){
+    const s = S.ses; if(!s) return;
+    if(S.timer){ clearInterval(S.timer); S.timer = null; }
+    const min = Math.max(1, Math.round(s.inicioMin ? (Date.now() - s.t0) / 60000 : 1));
+    const d = S.data; const hoy = hoyISO();
+    const ayer = (()=>{ const x = new Date(); x.setDate(x.getDate()-1); return x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0"); })();
+    if(d.ultimaFecha !== hoy){ d.racha = (d.ultimaFecha === ayer) ? (d.racha||0) + 1 : 1; d.ultimaFecha = hoy; }
+    d.historial.push({ fecha:hoy, hora:new Date().toTimeString().slice(0,5), nombre:s.wk.nombre, id:s.wk.id, min:min });
+    if(d.historial.length > 120) d.historial = d.historial.slice(-120);
+    d.totalMin = (d.totalMin||0) + min;
+    guardar();
+    const dur = min, nombre = s.wk.nombre, hechos = s.steps.filter(x=>x.tipo==="ej").length;
+    S.ses = null;
+    beep(1040, 0.25); setTimeout(()=>beep(1320, 0.3), 180); vibrar([80,60,120]);
+    S.tab = "progreso";
+    pintar(); window.scrollTo(0,0);
+    toast("🎉 Sesión completada: " + nombre + " (" + dur + " min, " + hechos + " ejercicios)");
+  }
+
+  // ---------------------------------------------------------------- PROGRESO
+  function vistaProgreso(){
+    const d = S.data, h = d.historial.slice().reverse();
+    const semana = (()=>{ const ahora = Date.now(); return d.historial.filter(x => { const t = new Date(x.fecha + "T12:00:00").getTime(); return ahora - t < 7*86400000; }).length; })();
+    return `
+    <div class="hero">
+      <div class="tag">📈 TU PROGRESO</div>
+      <h1>La constancia <span>se ve</span></h1>
+      <p class="sub">Todo se guarda solo en tu celular. Marca cada sesión completa y vuelve mañana: la racha es tu mejor medidor.</p>
+      <div class="grid">
+        <div class="stat"><div class="v">${d.historial.length}</div><div class="l">sesiones en total</div></div>
+        <div class="stat"><div class="v">🔥 ${d.racha}</div><div class="l">racha actual (días)</div></div>
+        <div class="stat"><div class="v">${semana}</div><div class="l">sesiones últimos 7 días</div></div>
+        <div class="stat"><div class="v">${d.totalMin||0} min</div><div class="l">tiempo total</div></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Historial reciente</h3>
+      ${h.length ? h.slice(0,25).map(x=>`<div class="hist"><span>${esc(x.nombre)}</span><small>${esc(x.fecha)} · ${esc(x.hora||"")} · ${x.min} min</small></div>`).join("") : `<div class="fine" style="margin-top:0">Todavía no hay sesiones guardadas. Ve a <b>Entrenar</b> y completa la primera.</div>`}
+    </div>
+    <div class="card">
+      <h3>Metas realistas</h3>
+      <table>
+        <tr><th>Meta</th><th>Cómo se nota</th></tr>
+        <tr><td>Abdomen y core</td><td>Menos fatiga al mantener postura, zona media más firme en 4–8 semanas</td></tr>
+        <tr><td>Antebrazo</td><td>Más fuerza al agarrar, cargar bolsas o botellas</td></tr>
+        <tr><td>Fútbol</td><td>Aguantas más minutos corriendo y pateas con ambas piernas</td></tr>
+        <tr><td>Taekwondo</td><td>Mejor equilibrio y patadas más altas y controladas</td></tr>
+        <tr><td>Pelvis</td><td>Menos tensión con respiración y relajación diaria; si el dolor sigue, ve al médico</td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <h3>Datos</h3>
+      <button class="btn ghost" onclick="MacraFit.borrar()">🧹 Borrar mi historial</button>
+      <div class="fine">Se borra todo lo guardado en este dispositivo y se reinician los ajustes. No se puede deshacer.</div>
+    </div>`;
+  }
+
+  // -------------------------------------------------------------------- GUÍA
+  function vistaGuia(){
+    return `
+    <div class="hero">
+      <div class="tag">📖 GUÍA HONESTA</div>
+      <h1>Lo que sí funciona y <span>lo que no</span></h1>
+      <p class="sub">Nada de fórmulas mágicas: entrenar en casa de forma constante, comer suficiente proteína, dormir bien y cuidar tu pelvis es lo que de verdad cambia tu físico.</p>
+    </div>
+    <div class="card">
+      <h3>🧬 ¿Y el físico tipo Levi o Goku?</h3>
+      <div class="fine" style="margin-top:0">Son personajes de anime: su cuerpo es un dibujo estilizado, no una meta médica exacta. Lo que sí puedes lograr de forma natural es un cuerpo <b>atlético, delgado y fuerte</b>: abdomen visible cuando hay poca grasa, hombros y brazos firmes, antebrazos fuertes, buena postura y mucha resistencia. Eso pide semanas y meses de constancia, no días. Cualquier app que prometa el cuerpo de un personaje "en 7 días" te está vendiendo humo; además, los esteroides o atajos así dañan el hígado, el corazón y las hormonas.</div>
+      <div class="ok"><b>Plan realista:</b> 3–4 sesiones por semana de 20–30 min (este plan), caminar o jugar fútbol los otros días, 7–9 h de sueño y proteína en cada comida (huevo, pollo, atún, frijoles, leche, queso). En 8–12 semanas notarás más fuerza, mejor patada y abdomen más firme. La grasa abdominal se reduce con constancia y alimentación, no haciendo 500 abdominales.</div>
+    </div>
+    <div class="card">
+      <h3>⚽ Fútbol: resistencia, velocidad y pateo</h3>
+      <div class="fine" style="margin-top:0">El día de fútbol combina arranques cortos (rodillas altas, talones, sprint en el sitio), fuerza de piernas (sentadillas, zancadas) y pateo con ambas piernas contra la pared. Poco a poco puedes sumar saltos laterales y sprints reales en cancha. Si tienes espacio, patear un balón contra la pared 10–12 veces por pierna mejora precisión y potencia; la técnica manda: apoyo firme, mirada al balón, golpe seco.</div>
+    </div>
+    <div class="card">
+      <h3>🥋 Taekwondo: patadas más altas y controladas</h3>
+      <div class="fine" style="margin-top:0">La altura y la velocidad de patada salen de <b>movilidad de cadera + equilibrio + core</b>, no de estirar con rebotes. Primero haz la patada lenta y controlada (frontal, lateral, circular); cuando la dominas, aumenta velocidad o altura. Nunca sacrifiques técnica por altura si aún no tienes movilidad. Si sientes dolor de cadera o pelvis, reduce altura y activa el modo cuidado.</div>
+    </div>
+    <div class="card">
+      <h3>🛡️ Pelvis: dolor o tensión</h3>
+      <div class="fine" style="margin-top:0">Con dolor o tensión en la pelvis lo recomendable es <b>relajar</b> antes que forzar: respiración diafragmática (inhala 4 s, exhala 6 s), postura del niño suave, inclinación de pelvis muy suave y caminata tranquila. No hagas Kegels fuertes ni contengas la respiración sin que te lo indique un fisioterapeuta de piso pélvico. En el modo cuidado se omiten dead bug, sprints, saltos y patadas altas. Si el dolor es fuerte, empeora, hay fiebre, sangrado o problemas para orinar/defecar, acude al médico: la app no diagnostica ni cura.</div>
+      <div class="warn">Esta app no sustituye una valoración médica ni de fisioterapia. Si tu molestia viene de una lesión, embarazo, posparto o cirugía reciente, pregunta primero a tu profesional de salud.</div>
+    </div>
+    <div class="card">
+      <h3>💪 Antebrazo y abdomen: los detalles</h3>
+      <div class="fine" style="margin-top:0">Antebrazo: exprimir una toalla 10 s y aflojar (2–3 rondas), curls de muñeca lentos con botella de agua y colgarse o empujar la pared. Abdomen: la clave es calidad, no cantidad; planchas y dead bug con abdomen apretado y espalda baja protegida. Si sientes dolor lumbar, reduce el rango o cambia a la versión con rodillas.</div>
+    </div>
+    <div class="card">
+      <h3>⏱️ Cómo usar MACRA FIT</h3>
+      <div class="fine" style="margin-top:0">1) En <b>Plan</b> elige días y si necesitas modo pelvis. 2) Toca <b>Entrenar</b> y sigue el temporizador: en ejercicios con tiempo espera el aviso, en ejercicios por repeticiones toca <b>Hecho ✓ / Siguiente</b>. 3) Al terminar se guarda la sesión, tu racha y tus minutos en <b>Progreso</b>. Los datos viven solo en tu dispositivo; no hay cuentas ni internet.</div>
+    </div>`;
+  }
+
+  // ---------------------------------------------------------------- ACCIONES
+  const A = {
+    setTab,
+    setDias(n){ S.data.perfil.dias = n === 3 ? 3 : 4; guardar(); pintar(); toast("Días por semana: " + S.data.perfil.dias); },
+    setPelvis(v){ S.data.perfil.pelvis = !!v; guardar(); pintar(); toast(v ? "🛡️ Modo cuidado de pelvis activado" : "Rutina completa activada"); },
+    empezar(id){
+      const wk = EJ[id]; if(!wk) return;
+      const pasosL = pasos(wk);
+      if(!pasosL.length){ toast("No hay ejercicios disponibles"); return; }
+      if(S.timer){ clearInterval(S.timer); S.timer = null; }
+      S.ses = null;
+      S.ses = { wk, steps:pasosL, idx:0, rest:0, lap:0, corriendo:true, last:Date.now(), t0:Date.now(), pelvis:!!S.data.perfil.pelvis };
+      prepararPaso();
+      S.tab = "entrenar"; pintar(); window.scrollTo(0,0); iniciarTimer();
+      toast("💪 " + wk.nombre + " · ¡a darle!");
+    },
+    pausa(){ const s = S.ses; if(!s) return; s.corriendo = !s.corriendo; s.last = Date.now(); pintar(); },
+    siguiente(){
+      const s = S.ses; if(!s) return;
+      if(s.idx >= s.steps.length - 1){ terminar(); return; }
+      beep(660, 0.12); vibrar(40);
+      s.idx++; prepararPaso(); pintar();
+    },
+    salir(){
+      if(!S.ses) return;
+      if(!confirm("¿Salir de la sesión sin guardar el avance?")) return;
+      if(S.timer){ clearInterval(S.timer); S.timer = null; }
+      S.ses = null; S.tab = "inicio"; pintar(); window.scrollTo(0,0);
+    },
+    borrar(){
+      if(!confirm("¿Borrar TODO tu historial y ajustes de MACRA FIT? No se puede deshacer.")) return;
+      if(S.timer){ clearInterval(S.timer); S.timer = null; }
+      S.ses = null; S.data = JSON.parse(JSON.stringify(DEF)); guardar(); pintar(); toast("Historial borrado");
+    }
+  };
+  window.MacraFit = A;
+  document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click", ()=>setTab(b.dataset.tab)));
+  // guardar al salir/ocultar
+  document.addEventListener("visibilitychange", ()=>{ if(document.hidden && S.ses){ S.ses.corriendo = false; pintar(); } });
+  pintar();
+})();
+</script>
+</body>
+</html>
