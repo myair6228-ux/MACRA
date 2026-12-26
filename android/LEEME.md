@@ -34,6 +34,12 @@ Qué hace de verdad: lee apps instaladas y su tamaño, muestra última vez de us
 desinstalador del sistema, lee RAM/almacenamiento/batería y pide a Android liberar apps en
 segundo plano. No usa "mods" ni permisos raros (sin accesibilidad, sin root).
 
+### Nuevo en v2.2.0 (25/12/2026) — MACRA Gamer más completo
+- **🎮 Gamer rediseñado con 3 secciones:** **Centro** (Cockpit, ahorro de batería, panel lateral derecho, entreno y comparativa), **Mira** y **Warm-up**. Arriba, hero con anillos de batería, RAM y ahorro.
+- **🎯 Mira personalizable de verdad:** 6 formas (Aro+marcas, Punto, Cruz, Semi-cruz, Chevron, Aro+punto), 6 colores (cian, rojo, verde, blanco, amarillo, morado), tamaño 60–160 % y opacidad 30–100 %, con vista previa en vivo y botón Restablecer. Se aplica al instante en la ventana flotante (prefs `hud_color`, `hud_tam`, `hud_opac`) y la mira se recrea sola al cambiar cualquier valor.
+- **⚡ Warm-up:** prueba de reflejos de 6 rondas con promedio y récord local, rutina de manos/muñeca de 2 min y respiración 4-6.
+- Interfaz y funciones propias de MACRA: no se copió código, arte ni marca de otras apps.
+
 ### Nuevo en v2.1.0 (25/12/2026)
 - **🎮 Pestaña Gamer (estilo Hyper Mode de Hypra – For Gamers, sin cuenta ni suscripción):**
   - **🚀 Cockpit:** elige tu juego, marca Foco (No molestar) y/o Panel lateral, y un toque

@@ -323,6 +323,35 @@
   .cp-fire{background:radial-gradient(circle at 40% 32%,#ff8aa8,#ff2d78 55%,#b9144c);border:2px solid rgba(255,255,255,.75);
     color:#fff;font-size:8px;box-shadow:0 0 16px rgba(255,45,120,.55)}
   input[type=range]{accent-color:#2fd8ff;height:28px;margin:2px 0;touch-action:pan-y}
+
+  /* ---- Gamer v2.2.0 ---- */
+  .rings{display:flex; gap:10px; justify-content:space-between; margin-top:12px}
+  .ring{width:88px;height:88px;border-radius:50%; background:conic-gradient(var(--c) var(--v), rgba(120,170,255,.14) 0); display:flex; align-items:center; justify-content:center; position:relative; flex:none}
+  .ring:before{content:""; position:absolute; inset:7px; background:#0c1528; border-radius:50%}
+  .ring .rc{position:relative; text-align:center; line-height:1.12}
+  .ring .rc b{display:block; font-size:15px; font-weight:900; color:var(--txt)}
+  .ring .rc small{font-size:8px; color:var(--dim)}
+  .gseg{display:flex; gap:6px; background:var(--card); border:1px solid var(--line); border-radius:16px; padding:5px; margin-top:12px; position:sticky; top:0; z-index:20}
+  .gseg button{flex:1; border:0; background:none; color:var(--dim); font-weight:800; font-size:12.5px; padding:9px 6px; border-radius:11px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:5px}
+  .gseg button.on{background:linear-gradient(135deg, rgba(0,229,255,.22), rgba(255,45,120,.16)); color:var(--cyan); box-shadow:inset 0 0 0 1px rgba(0,229,255,.4)}
+  .miraWrap{display:flex; gap:12px; align-items:stretch}
+  #miraPrev{width:136px; height:136px; border-radius:16px; border:1px solid var(--line); flex:none; background:#0a1322}
+  .miraInfo{flex:1; min-width:0; display:flex; flex-direction:column; justify-content:center}
+  .sw{width:36px;height:36px;border-radius:50%; border:2px solid rgba(255,255,255,.18); cursor:pointer; padding:0}
+  .sw.on{border-color:#fff; box-shadow:0 0 0 3px rgba(0,229,255,.45)}
+  .lbl{display:block; font-size:12.5px; color:var(--dim); font-weight:700}
+  .rng{width:100%; accent-color:#00e5ff; margin-top:6px; height:26px}
+  .reflBox{position:relative; height:210px; border-radius:16px; background:radial-gradient(circle at 50% 45%, #152848, #0a1220 75%); border:1px solid var(--line); overflow:hidden; margin:8px 0 4px; user-select:none; touch-action:manipulation}
+  .reflTop{position:absolute; top:8px; left:0; right:0; text-align:center; font-size:11.5px; font-weight:800; color:var(--cyan); z-index:2}
+  .reflWait{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--dim); font-size:13px; font-weight:700}
+  .reflDot{position:absolute; width:46px; height:46px; margin:-23px 0 0 -23px; border-radius:50%; border:0; cursor:pointer; background:radial-gradient(circle at 35% 30%, #fff, #ff2d78 55%, #a10045); box-shadow:0 0 22px rgba(255,45,120,.7); animation:pop .16s ease-out}
+  @keyframes pop{from{transform:scale(.4)}to{transform:scale(1)}}
+  .lista .li{display:flex; gap:10px; padding:8px 0; border-bottom:1px dashed var(--line); list-style:none}
+  .lista .li:last-child{border-bottom:0}
+  .lista .num{width:24px; height:24px; border-radius:50%; background:rgba(0,229,255,.12); color:var(--cyan); display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:800; flex:none; margin-top:1px}
+  .lista .tt{font-weight:700; font-size:13.5px}
+  .lista .dd{font-size:12px; color:var(--dim); margin-top:2px; line-height:1.4}
+  @media(max-width:360px){.miraWrap{flex-direction:column}.miraPrev{width:100%; height:auto}}
 </style>
 </head>
 <body>
@@ -385,8 +414,9 @@
               carga:true, juegos:[], juegosCarga:true, boost:null, ocupado:false, pro:null,
               foco:{cargando:true, policy:false, activo:false, guardado:false},
               gamer:{ahorroBateria:false, escrituraOk:false, overlayPermiso:false, panelActivo:false,
-                     autoPanel:false, hud:false, hudEstilo:0, refrescoHz:0},
-              gcfg:{foco:true, panel:true, juego:""},
+                     autoPanel:false, hud:false, hudEstilo:0, hudColor:0x2FD8FF, hudTam:100, hudOpac:90, refrescoHz:0},
+              gcfg:{foco:true, panel:true, juego:"", seccion:"centro"},
+              refl:{jugando:false, ronda:0, tiempos:[], visible:false, inicio:0, x:50, y:50, espera:null},
               bgAuto:{activo:false, intervaloSeg:30, notifOk:true, sinRestriccionBateria:true, carga:true} };
   const $ = (s, r) => (r||document).querySelector(s);
   const view = $("#view");
@@ -431,7 +461,7 @@
       if(nat && nat.estadoGamer){
         const g = JSON.parse(nat.estadoGamer());
         S.gamer = Object.assign({ahorroBateria:false, escrituraOk:false, overlayPermiso:false, panelActivo:false,
-                                 autoPanel:false, hud:false, hudEstilo:0, refrescoHz:0}, S.gamer, g || {});
+                                 autoPanel:false, hud:false, hudEstilo:0, hudColor:0x2FD8FF, hudTam:100, hudOpac:90, refrescoHz:0}, S.gamer, g || {});
       }
     }catch(e){}
     if(render) pintar();
@@ -698,11 +728,80 @@
       }catch(e){ toast("Error: " + e); }
       cargarGamer(true);
     },
+    gamerSeccion(s){ S.gcfg.seccion = s; if(S.tab!=="gamer"){ S.tab="gamer"; } pintar(); window.scrollTo(0,0); },
     gamerHudEstilo(n){
       if(!nat || !nat.setHudEstilo) return;
-      try{ nat.setHudEstilo(Number(n)); }catch(e){}
+      n = Math.max(0, Math.min(5, Number(n)||0));
+      try{ nat.setHudEstilo(n); }catch(e){}
+      if(S.gamer) S.gamer.hudEstilo = n;
+      cargarGamer(false); pintar();
+      toast("🎯 Mira: " + HUD_NOMBRES[n]);
+    },
+    gamerHudColor(hex){
+      if(!nat || !nat.setHudColor) return;
+      const rgb = parseInt(hex, 16) || 0x2FD8FF;
+      try{ nat.setHudColor(rgb); }catch(e){}
+      if(S.gamer) S.gamer.hudColor = (0xFF000000 | rgb);
+      cargarGamer(false); pintar();
+      toast("🎨 Color de mira aplicado");
+    },
+    gamerHudTam(v, persist){
+      v = Math.max(60, Math.min(160, Number(v)||100));
+      if(S.gamer) S.gamer.hudTam = v;
+      const l = $("#hudTamLbl"); if(l) l.textContent = v + "%";
+      pintarPreviewMira();
+      if(persist && nat && nat.setHudTam){ try{ nat.setHudTam(v); }catch(e){} }
+    },
+    gamerHudOpac(v, persist){
+      v = Math.max(30, Math.min(100, Number(v)||90));
+      if(S.gamer) S.gamer.hudOpac = v;
+      const l = $("#hudOpacLbl"); if(l) l.textContent = v + "%";
+      pintarPreviewMira();
+      if(persist && nat && nat.setHudOpac){ try{ nat.setHudOpac(v); }catch(e){} }
+    },
+    gamerHudReset(){
+      try{
+        if(nat && nat.setHudEstilo) nat.setHudEstilo(0);
+        if(nat && nat.setHudColor) nat.setHudColor(0x2FD8FF);
+        if(nat && nat.setHudTam) nat.setHudTam(100);
+        if(nat && nat.setHudOpac) nat.setHudOpac(90);
+      }catch(e){}
+      if(S.gamer){ S.gamer.hudEstilo = 0; S.gamer.hudColor = 0xFF2FD8FF; S.gamer.hudTam = 100; S.gamer.hudOpac = 90; }
       cargarGamer(true);
-      toast("🎯 Mira: " + ["Aro con marcas","Punto","Cruz"][Number(n)]);
+      toast("↺ Mira restablecida: Aro+marcas, cian, 100%, 90%");
+    },
+    gamerReflejos(){
+      if(S.refl && S.refl.espera) clearTimeout(S.refl.espera);
+      S.refl = {jugando:true, ronda:0, tiempos:[], visible:false, inicio:0, x:50, y:50, espera:null};
+      pintar(); window.scrollTo(0,0);
+      MacraAcciones.gamerReflejosSiguiente();
+    },
+    gamerReflejosSiguiente(){
+      const r = S.refl; if(!r || !r.jugando) return;
+      r.visible = false;
+      r.x = 12 + Math.random()*76; r.y = 16 + Math.random()*68;
+      pintar();
+      r.espera = setTimeout(()=>{
+        const rr = S.refl;
+        if(!rr || !rr.jugando || S.tab !== "gamer" || (S.gcfg.seccion||"centro") !== "reto") return;
+        rr.visible = true; rr.inicio = Date.now(); pintar();
+      }, 450 + Math.random()*1100);
+    },
+    gamerReflejosTocar(){
+      const r = S.refl; if(!r || !r.jugando || !r.visible) return;
+      const ms = Math.max(1, Date.now() - r.inicio);
+      r.tiempos.push(ms); r.ronda++; r.visible = false;
+      if(r.ronda >= 6){
+        r.jugando = false; r.visible = false;
+        const prom = Math.round(r.tiempos.reduce((a,b)=>a+b,0)/r.tiempos.length);
+        try{
+          const b = Number(localStorage.getItem(REFL_BEST_KEY))||0;
+          if(!b || prom < b) localStorage.setItem(REFL_BEST_KEY, String(prom));
+        }catch(e){}
+        pintar(); toast("⚡ Reflejos: promedio " + prom + " ms");
+        return;
+      }
+      MacraAcciones.gamerReflejosSiguiente();
     },
     cockpit(pkg, nombre){
       if(!nat || S.ocupado || !pkg) return;
@@ -853,42 +952,98 @@
     </div>`;
   }
 
-  // ---------------------------------------------------------------- GAMER (v2.1.0)
-  function vistaGamer(){
-    const e = S.estado || {};
+  // ---------------------------------------------------------------- GAMER (v2.2.0)
+  const HUD_NOMBRES = ["Aro+marcas","Punto","Cruz","Semi-cruz","Chevron","Aro+punto"];
+  const HUD_COLORES = ["2fd8ff","ff3b6b","39ff88","ffffff","ffd23f","c77dff"];
+  const REFL_BEST_KEY = "macra_refl_best";
+  function hudHex(n){ return ((Number(n)||0)>>>0 & 0xFFFFFF).toString(16).padStart(6,"0"); }
+  function pintarPreviewMira(){
+    const cv = $("#miraPrev"); if(!cv || !cv.getContext) return;
+    const ctx = cv.getContext("2d"), W = 220, H = 220;
+    ctx.clearRect(0,0,W,H);
+    ctx.fillStyle = "#0a1322"; ctx.fillRect(0,0,W,H);
+    ctx.strokeStyle = "rgba(90,140,220,.18)"; ctx.lineWidth = 1;
+    for(let i=22;i<W;i+=22){ ctx.beginPath(); ctx.moveTo(i,0); ctx.lineTo(i,H); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0,i); ctx.lineTo(W,i); ctx.stroke(); }
     const g = S.gamer || {};
-    const p = S.pro || { info:{}, cfg:{} };
+    const est = Math.max(0, Math.min(5, Number(g.hudEstilo)||0));
+    const hex = hudHex(g.hudColor==null ? 0x2FD8FF : g.hudColor);
+    const op = Math.max(0.3, Math.min(1, (Number(g.hudOpac)||90)/100));
+    const esc = Math.max(0.6, Math.min(1.6, (Number(g.hudTam)||100)/100));
+    const cx = W/2, cy = H/2, m = 110;
+    const R = Math.min(m*0.44, m*0.36*esc + m*0.06);
+    const col = `rgba(${parseInt(hex.slice(0,2),16)},${parseInt(hex.slice(2,4),16)},${parseInt(hex.slice(4,6),16)},${op})`;
+    ctx.strokeStyle = col; ctx.fillStyle = col;
+    ctx.lineWidth = Math.max(1.6, 4.2*Math.min(1.25, esc)); ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.beginPath();
+    if(est===1){
+      ctx.arc(cx,cy,Math.max(2.2, m*0.085*esc),0,Math.PI*2); ctx.fill();
+    }else if(est===2){
+      const gap=R*0.18;
+      ctx.moveTo(cx-R,cy); ctx.lineTo(cx-gap,cy); ctx.moveTo(cx+gap,cy); ctx.lineTo(cx+R,cy);
+      ctx.moveTo(cx,cy-R); ctx.lineTo(cx,cy-gap); ctx.moveTo(cx,cy+gap); ctx.lineTo(cx,cy+R); ctx.stroke();
+    }else if(est===3){
+      const gap=R*0.2;
+      ctx.moveTo(cx-R,cy); ctx.lineTo(cx-gap,cy); ctx.moveTo(cx+gap,cy); ctx.lineTo(cx+R,cy);
+      ctx.moveTo(cx,cy-gap); ctx.lineTo(cx,cy-R); ctx.stroke();
+    }else if(est===4){
+      const R2=R*0.78;
+      ctx.moveTo(cx-R2,cy+R2*0.45); ctx.lineTo(cx,cy-R2*0.45); ctx.lineTo(cx+R2,cy+R2*0.45); ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx,cy+R2*0.02,Math.max(1.6,m*0.045*esc),0,Math.PI*2); ctx.fill();
+    }else if(est===5){
+      const r=R*0.72;
+      ctx.arc(cx,cy,r,0,Math.PI*2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx,cy,Math.max(1.8,r*0.16),0,Math.PI*2); ctx.fill();
+    }else{
+      const r=R*0.62, gap=r*0.32;
+      ctx.arc(cx,cy,r,0,Math.PI*2); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx-r*1.28,cy); ctx.lineTo(cx-gap,cy); ctx.moveTo(cx+gap,cy); ctx.lineTo(cx+r*1.28,cy);
+      ctx.moveTo(cx,cy-r*1.28); ctx.lineTo(cx,cy-gap); ctx.moveTo(cx,cy+gap); ctx.lineTo(cx,cy+r*1.28); ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx,cy,Math.max(1.5,r*0.13),0,Math.PI*2); ctx.fill();
+    }
+  }
+
+  function vistaGamer(){
+    const g = S.gamer || {}, gc = S.gcfg || {};
+    const e = S.estado || {}, p = S.pro || { info:{}, cfg:{} };
     const disp = dispInfo(p.info || {});
-    const gc = S.gcfg;
+    const seccion = gc.seccion || "centro";
+    const ahorro = !!g.ahorroBateria, hudOn = !!g.hud, panelOn = !!g.panelActivo;
+    const temp = Number(e.bateriaTempC)||0;
+    const bat = e.bateriaPct != null ? Math.max(0, Math.min(100, e.bateriaPct)) : 0;
+    const ram = Math.max(0, Math.min(100, e.ramPct||0));
+    const tempPct = Math.max(4, Math.min(100, Math.round((temp/50)*100)));
+    const macraMb = e.apkKb ? (e.apkKb/1024).toFixed(2) : "0.13";
+    const seg = (id, ic, t) => `<button class="${seccion===id?'on':''}" onclick="MacraAcciones.gamerSeccion('${id}')"><span>${ic}</span>${t}</button>`;
+
+    const hero = `
+    <div class="hero ghero">
+      <div class="tag">🎮 MACRA GAMER · CONSOLA PRE-JUEGO · v2.2.0</div>
+      <div class="htitle">Tu cel en <span>modo gamer</span>, sin cuentas ni suscripción</div>
+      <div class="rings">
+        <div class="ring" style="--v:${bat}%; --c:#36e08a"><div class="rc"><b>${e.bateriaPct>=0?e.bateriaPct+"%":"—"}</b><small>Batería${temp>0?" · "+temp+"°C":""}</small></div></div>
+        <div class="ring" style="--v:${ram}%; --c:#00e5ff"><div class="rc"><b>${e.ramPct||0}%</b><small>RAM${e.ramLibreMb!=null?" · "+e.ramLibreMb+" MB":""}</small></div></div>
+        <div class="ring ${ahorro?"warnr":""}" style="--v:${ahorro?100:tempPct}%; --c:${ahorro?'#ff2d78':'#ffc857'}"><div class="rc"><b>${ahorro?"ON":"OFF"}</b><small>Ahorro batería</small></div></div>
+      </div>
+      <div class="fine" style="margin-top:8px">${esc(disp.modelo)} · ${disp.pulgadas}" · ${Math.round(disp.refrescoHz)} Hz · Android ${esc(disp.android)}. Todo real y sin root: sin aimbot, macros ni accesibilidad; MACRA no toca los ajustes del juego.</div>
+    </div>
+    <div class="gseg">${seg("centro","🎮","Centro")}${seg("mira","🎯","Mira")}${seg("reto","⚡","Warm-up")}</div>`;
+
+    if(seccion === "mira") return hero + gamerVistaMira(g);
+    if(seccion === "reto") return hero + gamerVistaWarmup(g);
+    return hero + gamerVistaCentro(g, gc, e, disp, macraMb);
+  }
+
+  function gamerVistaCentro(g, gc, e, disp, macraMb){
+    const ahorro = !!g.ahorroBateria, panelOn = !!g.panelActivo;
     const juegos = S.juegos || [];
     const sel = juegos.find(j=>j.paquete===gc.juego) || null;
-    const panelOn = !!g.panelActivo;
-    const ahorro = !!g.ahorroBateria;
-    const hudOn = !!g.hud;
-    const estilo = Math.max(0, Math.min(2, Number(g.hudEstilo)||0));
-    const overlayOk = !!g.overlayPermiso;
-    const temp = Number(e.bateriaTempC)||0;
     const nombreSel = sel ? sel.nombre : "tu juego";
     const nombreJs = esc(nombreSel).replace(/'/g, "\\'");
-    const macraMb = e.apkKb ? (e.apkKb/1024).toFixed(2) : "0.13";
-    const estilos = ["Aro con marcas","Punto","Cruz"];
-
     const chipsJuegos = juegos.length
       ? `<div class="chips">${juegos.map(j=>`<button class="chip ${gc.juego===j.paquete?"on":""}" onclick="MacraAcciones.gamerJuego('${esc(j.paquete)}')">${esc(j.nombre)}</button>`).join("")}</div>`
       : `<div class="empty">${S.juegosCarga ? "Buscando juegos instalados…" : "No encontré juegos con categoría «Juego». Instálalos desde Play Store o usa Booster → Boost + Jugar."}</div>`;
-
     return `
-    <div class="hero">
-      <div class="tag">🎮 MACRA GAMER · MODO HYPER (v2.1.0)</div>
-      <div class="htitle">Tu cel en <span>modo gamer</span>, sin cuenta ni suscripción</div>
-      <div class="tech" style="margin-top:10px">
-        <div class="t ${temp>=40?"":"ok"}"><div class="ti">🌡️</div><div class="tt">Batería</div><div class="ts">${e.bateriaPct>=0?e.bateriaPct+"%":"—"}${temp>0?" · "+temp+" °C":""}</div></div>
-        <div class="t"><div class="ti">🧠</div><div class="tt">RAM</div><div class="ts">${e.ramPct||0}% · ${e.ramLibreMb==null?"—":e.ramLibreMb} MB libres</div></div>
-        <div class="t ${ahorro?"":"ok"}"><div class="ti">🔋</div><div class="tt">Ahorro batería</div><div class="ts">${ahorro?"ACTIVADO":"desactivado"}</div></div>
-      </div>
-      <div class="fine" style="margin-top:8px">${esc(disp.modelo)} · ${disp.pulgadas}" · ${Math.round(disp.refrescoHz)} Hz · Android ${esc(disp.android)}. Todo lo de aquí es real y sin root: nada de aimbot, macros, accesibilidad ni tocar ajustes del juego.</div>
-    </div>
-
     <div class="card">
       <h3>🚀 Cockpit · lanza tu juego con todo listo</h3>
       ${chipsJuegos}
@@ -920,25 +1075,6 @@
     </div>
 
     <div class="card">
-      <h3>🎯 Mira flotante · Crosshair Studio MACRA</h3>
-      <div class="vig ${hudOn?"on":""}">
-        <div class="vig-top">
-          <div class="vig-dot"></div>
-          <div class="info">
-            <div class="name">${hudOn ? "🎯 Mira flotante encendida (" + estilos[estilo] + ")" : "🌙 Mira flotante apagada"}</div>
-            <div class="meta">${hudOn ? "Centrada en la pantalla, encima de tu juego · no recibe toques" : "Un punto de mira opcional para practicar tu puntería; no modifica el juego"}</div>
-          </div>
-          <button class="vig-btn ${hudOn?"off":""}" onclick="MacraAcciones.gamerHud()">${hudOn?"Quitar":"Encender"}</button>
-        </div>
-        <div class="vig-extra">Estilo de la mira (toca para cambiar):</div>
-      </div>
-      <div class="chips" style="margin-top:8px;padding-bottom:0">
-        ${estilos.map((n,i)=>`<button class="chip ${estilo===i?"on":""}" onclick="MacraAcciones.gamerHudEstilo(${i})">${n}</button>`).join("")}
-      </div>
-      <div class="fine" style="margin-top:8px">La mira vive en la <b>ventana flotante del panel</b> (permiso «Aparecer sobre otras apps»): si la enciendes sin el panel, MACRA lo enciende. Es solo visual: <b>no es aimbot</b>, no mueve la cámara ni toca el juego, y en iPhone no existe.${overlayOk?"":" <span style=\"color:#fde68a\">Falta conceder «Aparecer sobre otras apps».</span>"}</div>
-    </div>
-
-    <div class="card">
       <h3>⚡ Panel lateral estilo OPPO Reno 6 Lite · borde derecho</h3>
       <div class="vig ${panelOn?"on":""}">
         <div class="vig-top">
@@ -949,7 +1085,7 @@
           </div>
           <button class="vig-btn ${panelOn?"off":""}" onclick="MacraAcciones.panelToggle()">${panelOn?"Apagar":"Activar"}</button>
         </div>
-        <div class="vig-extra">El panel entra desde la <b>derecha</b> (como el Game Assistant del OPPO Reno 6 Lite) y la pestaña solo se desliza en vertical por ese borde. Muestra RAM, RAM Plus, Hz, batería, temperatura y si el ahorro de batería está activo.${overlayOk?"":" <span style=\"color:#fde68a\">Falta conceder «Aparecer sobre otras apps».</span>"}</div>
+        <div class="vig-extra">El panel entra desde la <b>derecha</b> (como el Game Assistant del OPPO Reno 6 Lite) y la pestaña solo se desliza en vertical por ese borde. Muestra RAM, RAM Plus, Hz, batería, temperatura y si el ahorro de batería está activo.${overlayOk(g)?"":" <span style=\"color:#fde68a\">Falta conceder «Aparecer sobre otras apps».</span>"}</div>
       </div>
       <button class="btn ${g.autoPanel?"green":"ghost"}" onclick="MacraAcciones.panelAuto(${g.autoPanel?"false":"true"})">${g.autoPanel?"✅ Auto-inicio al abrir juegos: ACTIVADO":"Auto-inicio al abrir juegos: desactivado (tocar para activar)"}</button>
     </div>
@@ -966,16 +1102,118 @@
     <div class="card">
       <h3>🆚 Hypra – For Gamers vs MACRA Gamer</h3>
       <table class="tabla">
-        <tr><th>Hypra – For Gamers</th><th>En MACRA v2.1.1</th></tr>
+        <tr><th>Hypra – For Gamers</th><th>En MACRA v2.2.0</th></tr>
         <tr><td>Cuenta + suscripción <b>Hypra Pro</b></td><td class="peso">Gratis, sin cuenta ni anuncios</td></tr>
         <tr><td>Hyper Mode: panel flotante con stats</td><td>Panel lateral fijo al borde <b>derecho</b>: RAM, RAM Plus, Hz, batería, temperatura y ahorro</td></tr>
         <tr><td>Cockpit: lanzar el juego</td><td><b>Cockpit</b>: Boost + Foco + panel + abrir juego</td></tr>
         <tr><td>Focus / bloquear notificaciones</td><td><b>No molestar</b> real (API de Android); al quitarlo deja tu filtro como estaba</td></tr>
-        <tr><td>Crosshair Studio (miras)</td><td>Mira flotante: <b>aro, punto o cruz</b> (no recibe toques)</td></tr>
+        <tr><td>Crosshair Studio (miras)</td><td>Mira flotante: <b>6 formas, 6 colores, tamaño y opacidad</b> (no recibe toques)</td></tr>
+        <tr><td>Warm-ups y entrenamiento</td><td><b>Warm-up MACRA</b> con juego de reflejos y rutinas de mano; entreno EN VIVO y sensi 0–200%</td></tr>
         <tr><td>EQ de audio, señales de sonido, filtros de color, Replay Vault, ping/latencia</td><td>No se puede sin root o apps de sistema: MACRA no pide accesibilidad ni root y no lo finge</td></tr>
         <tr><td>Peso: XAPK 12.4 MB (base 12.2 MB)</td><td class="peso">≈ ${macraMb} MB</td></tr>
       </table>
-      <div class="fine">Analizamos el APK público de Hypra (v2.1.2, XAPK 12.4 MB con Kotlin, Compose, Firebase y facturación) para ver qué hace de verdad; MACRA copia lo honesto y lo adapta a este celular. Lo que depende del sistema o del juego no se promete.</div>
+      <div class="fine">Interfaz y funciones propias de MACRA inspiradas en lo que ofrecen los asistentes de juego: no se copió código, arte ni marca de otra app. Lo que depende del sistema o del juego no se promete.</div>
+    </div>`;
+  }
+  function overlayOk(g){ return !!(g && g.overlayPermiso); }
+
+  function gamerVistaMira(g){
+    const hudOn = !!g.hud;
+    const est = Math.max(0, Math.min(5, Number(g.hudEstilo)||0));
+    const colorHex = hudHex(g.hudColor==null ? 0x2FD8FF : g.hudColor);
+    const tam = Math.max(60, Math.min(160, Number(g.hudTam)||100));
+    const opac = Math.max(30, Math.min(100, Number(g.hudOpac)||90));
+    return `
+    <div class="card">
+      <h3>🎯 Mira flotante · Crosshair Studio MACRA</h3>
+      <div class="miraWrap">
+        <canvas id="miraPrev" width="220" height="220"></canvas>
+        <div class="miraInfo">
+          <div class="vig ${hudOn?"on":""}" style="margin-top:0">
+            <div class="vig-top">
+              <div class="vig-dot"></div>
+              <div class="info">
+                <div class="name">${hudOn ? "Mira ENCENDIDA" : "Mira apagada"}</div>
+                <div class="meta">${HUD_NOMBRES[est]} · ${tam}% · opacidad ${opac}%</div>
+              </div>
+            </div>
+          </div>
+          <button class="btn ${hudOn?"pink":""}" style="margin-top:8px" onclick="MacraAcciones.gamerHud()">${hudOn?"Quitar la mira":"Encender la mira"}</button>
+          <button class="btn ghost sm" style="margin-top:6px;width:100%" onclick="MacraAcciones.gamerHudReset()">↺ Restablecer mira</button>
+        </div>
+      </div>
+      <div class="fine">La mira vive en la <b>ventana flotante del panel</b> («Aparecer sobre otras apps»): si la enciendes sin el panel, MACRA lo enciende. Es solo visual, centrada y <b>no recibe toques</b>: no es aimbot ni toca el juego.${overlayOk(g)?"":" <span style=\"color:#fde68a\">Falta conceder «Aparecer sobre otras apps».</span>"}</div>
+    </div>
+
+    <div class="card">
+      <h3>✏️ Forma de la mira</h3>
+      <div class="chips" style="padding-bottom:0">
+        ${HUD_NOMBRES.map((n,i)=>`<button class="chip ${est===i?"on":""}" onclick="MacraAcciones.gamerHudEstilo(${i})">${n}</button>`).join("")}
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>🎨 Color</h3>
+      <div class="chips" style="padding-bottom:0">
+        ${HUD_COLORES.map(h=>`<button class="sw ${colorHex===h?"on":""}" style="background:#${h}" aria-label="Color ${h}" onclick="MacraAcciones.gamerHudColor('${h}')"></button>`).join("")}
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>📏 Tamaño y opacidad</h3>
+      <label class="lbl">Tamaño: <b id="hudTamLbl">${tam}%</b></label>
+      <input class="rng" type="range" min="60" max="160" step="5" value="${tam}" oninput="MacraAcciones.gamerHudTam(this.value,false)" onchange="MacraAcciones.gamerHudTam(this.value,true)">
+      <label class="lbl" style="margin-top:12px">Opacidad: <b id="hudOpacLbl">${opac}%</b></label>
+      <input class="rng" type="range" min="30" max="100" step="5" value="${opac}" oninput="MacraAcciones.gamerHudOpac(this.value,false)" onchange="MacraAcciones.gamerHudOpac(this.value,true)">
+      <div class="fine">Los cambios se aplican a la mira flotante en cuanto sueltas el deslizador. El tamaño real en pantalla va del 60% al 160% y la opacidad del 30% al 100%.</div>
+    </div>`;
+  }
+
+  function gamerVistaWarmup(g){
+    const r = S.refl || {};
+    let mejor = 0; try{ mejor = Number(localStorage.getItem(REFL_BEST_KEY))||0; }catch(e){}
+    const prom = (r.tiempos && r.tiempos.length===6) ? Math.round(r.tiempos.reduce((a,b)=>a+b,0)/6) : 0;
+    let juego = "";
+    if(r.jugando){
+      juego = `
+        <div class="reflBox ${r.visible?"live":""}" id="reflBox">
+          <div class="reflTop">Ronda ${Math.min(6,(r.ronda||0)+1)} de 6 ${r.visible?"· ¡toca el punto!":"· espera…"}</div>
+          ${r.visible ? `<button class="reflDot" style="left:${r.x}%;top:${r.y}%" onclick="MacraAcciones.gamerReflejosTocar()" aria-label="Punto"></button>` : `<div class="reflWait">👀 Atento a la pantalla…</div>`}
+        </div>
+        <div class="fine">Toca el punto lo más rápido que puedas cuando aparezca. Se mide tu tiempo de reacción en la app; dentro de un juego Android no permite medir tus toques.</div>`;
+    } else if(r.tiempos && r.tiempos.length===6){
+      juego = `
+        <div class="ok" style="text-align:center"><b>⚡ Promedio: ${prom} ms</b> (${r.tiempos.join(" · ")} ms)${mejor && prom<=mejor ? " · ¡Nuevo récord!" : (mejor ? " · Tu récord: " + mejor + " ms" : "")}</div>
+        <button class="btn" onclick="MacraAcciones.gamerReflejos()">🔁 Jugar otra vez</button>`;
+    } else {
+      juego = `<button class="btn" onclick="MacraAcciones.gamerReflejos()">⚡ Empezar prueba de reflejos (6 rondas)</button>
+        <div class="fine">${mejor ? "Tu mejor promedio: <b>" + mejor + " ms</b>. " : ""}Ideal antes de jugar: despierta las manos y la vista en menos de 1 minuto.</div>`;
+    }
+    return `
+    <div class="card">
+      <h3>⚡ Reflejos · calienta antes de jugar</h3>
+      ${juego}
+    </div>
+    <div class="card">
+      <h3>🤲 Warm-up de manos y muñeca (2 min)</h3>
+      <div class="lista">
+        <div class="li"><div class="num">1</div><div><div class="tt">Círculos de muñeca <span style="color:var(--cyan)">· 20 s por lado</span></div><div class="dd">Gira suave en ambos sentidos; si sientes tensión, reduce el círculo.</div></div></div>
+        <div class="li"><div class="num">2</div><div><div class="tt">Abre y cierra las manos <span style="color:var(--cyan)">· 20 s</span></div><div class="dd">Máxima apertura y puño suave, rápido y controlado.</div></div></div>
+        <div class="li"><div class="num">3</div><div><div class="tt">Exprime una toalla <span style="color:var(--cyan)">· 10 s × 3</span></div><div class="dd">Aprieta fuerte y afloja despacio. Fortalece el antebrazo y el agarre.</div></div></div>
+        <div class="li"><div class="num">4</div><div><div class="tt">Rotaciones de hombro <span style="color:var(--cyan)">· 20 s</span></div><div class="dd">Círculos amplios hacia atrás para soltar cuello y espalda alta.</div></div></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>🌬️ Respiración 4-6 (2 min)</h3>
+      <div class="fine" style="margin-top:0">Inhala por la nariz 4 segundos llevando el aire al abdomen y exhala suave 6 segundos. 12 ciclos. Suelta hombros, mandíbula y pelvis: si sientes tensión o dolor en la pelvis, este es tu calentamiento principal y no fuerces Kegels.</div>
+    </div>
+    <div class="card">
+      <h3>🎯 Más entrenamiento</h3>
+      <div class="row">
+        <button class="btn ghost" onclick="MacraAcciones.entrenoEnVivo()">🔥 Entreno EN VIVO</button>
+        <button class="btn ghost" onclick="MacraAcciones.setTab('pro')">🎚️ Sensi 0–200%</button>
+      </div>
+      <div class="fine" style="margin-top:8px"><b>Warm-up MACRA</b> es original de MACRA: rutinas cortas y reales antes de jugar; no usa permisos de accesibilidad ni modifica el juego.</div>
     </div>`;
   }
 
@@ -1877,7 +2115,7 @@
     const d = $("#dev"); if(d) d.textContent = e ? (e.modelo||"") : "";
     if(T && T.activo) return; // durante el entrenamiento la arena se actualiza sola
     if(S.tab==="inicio") view.innerHTML = vistaInicio();
-    else if(S.tab==="gamer") view.innerHTML = vistaGamer();
+    else if(S.tab==="gamer"){ view.innerHTML = vistaGamer(); try{ pintarPreviewMira(); }catch(e){} }
     else if(S.tab==="apps") view.innerHTML = vistaApps();
     else if(S.tab==="booster") view.innerHTML = vistaBooster();
     else if(S.tab==="pro") view.innerHTML = vistaPro();

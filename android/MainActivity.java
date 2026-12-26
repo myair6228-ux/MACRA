@@ -844,6 +844,9 @@ public class MainActivity extends Activity {
                 o.put("autoPanel", autoPanelActivo());
                 o.put("hud", PanelService.hudPreferido(MainActivity.this));
                 o.put("hudEstilo", PanelService.hudEstilo(MainActivity.this));
+                o.put("hudColor", PanelService.hudColor(MainActivity.this));
+                o.put("hudTam", PanelService.hudTam(MainActivity.this));
+                o.put("hudOpac", PanelService.hudOpac(MainActivity.this));
                 try {
                     WindowManager wg = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
                     if (wg != null && wg.getDefaultDisplay() != null) {
@@ -887,7 +890,7 @@ public class MainActivity extends Activity {
             return o.toString();
         }
 
-        /** Cambia el estilo de la mira flotante: 0 = aro, 1 = punto, 2 = cruz. */
+        /** Cambia el estilo de la mira flotante (0..5: aro, punto, cruz, semi-cruz, chevron, aro+punto). */
         @JavascriptInterface
         public String setHudEstilo(int estilo) {
             JSONObject o = new JSONObject();
@@ -895,6 +898,48 @@ public class MainActivity extends Activity {
                 PanelService.guardarHudEstilo(MainActivity.this, estilo);
                 o.put("ok", true);
                 o.put("hudEstilo", PanelService.hudEstilo(MainActivity.this));
+            } catch (Throwable e) {
+                try { o.put("ok", false); o.put("error", String.valueOf(e.getMessage())); } catch (Exception ignored) { }
+            }
+            return o.toString();
+        }
+
+        /** Color de la mira en RGB (0xRRGGBB). */
+        @JavascriptInterface
+        public String setHudColor(int rgb) {
+            JSONObject o = new JSONObject();
+            try {
+                PanelService.guardarHudColor(MainActivity.this, 0xFF000000 | (rgb & 0x00FFFFFF));
+                o.put("ok", true);
+                o.put("hudColor", PanelService.hudColor(MainActivity.this));
+            } catch (Throwable e) {
+                try { o.put("ok", false); o.put("error", String.valueOf(e.getMessage())); } catch (Exception ignored) { }
+            }
+            return o.toString();
+        }
+
+        /** Tamano de la mira (60..160 %). */
+        @JavascriptInterface
+        public String setHudTam(int tam) {
+            JSONObject o = new JSONObject();
+            try {
+                PanelService.guardarHudTam(MainActivity.this, tam);
+                o.put("ok", true);
+                o.put("hudTam", PanelService.hudTam(MainActivity.this));
+            } catch (Throwable e) {
+                try { o.put("ok", false); o.put("error", String.valueOf(e.getMessage())); } catch (Exception ignored) { }
+            }
+            return o.toString();
+        }
+
+        /** Opacidad de la mira (30..100 %). */
+        @JavascriptInterface
+        public String setHudOpac(int opac) {
+            JSONObject o = new JSONObject();
+            try {
+                PanelService.guardarHudOpac(MainActivity.this, opac);
+                o.put("ok", true);
+                o.put("hudOpac", PanelService.hudOpac(MainActivity.this));
             } catch (Throwable e) {
                 try { o.put("ok", false); o.put("error", String.valueOf(e.getMessage())); } catch (Exception ignored) { }
             }

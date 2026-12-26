@@ -59,6 +59,9 @@ public class PanelService extends Service {
     private static final String CLAVE_ACTIVO = "activo";
     private static final String CLAVE_HUD = "hud";
     private static final String CLAVE_HUD_ESTILO = "hud_estilo";
+    private static final String CLAVE_HUD_COLOR = "hud_color";
+    private static final String CLAVE_HUD_TAM = "hud_tam";
+    private static final String CLAVE_HUD_OPAC = "hud_opac";
     private static final String CLAVE_LADO = "lado_derecha";
     private static final String CLAVE_Y = "pestana_y";
 
@@ -76,6 +79,7 @@ public class PanelService extends Service {
     /** La pestana y el panel SIEMPRE van pegados al borde derecho (estilo OPPO Reno 6 Lite). */
     private final boolean ladoDerecha = true;
     private int hudEstiloActual = 0;
+    private String hudFirmaActual = "";
     private volatile boolean vivo = false;
     private TextView txtStats;
     private TextView txtRes;
@@ -114,11 +118,13 @@ public class PanelService extends Service {
         } catch (Throwable ignored) { }
     }
 
-    /** Estilo de la mira flotante: 0 = aro con marcas, 1 = punto, 2 = cruz. */
+    /** Mira (Crosshair Studio MACRA): estilo 0 aro+marcas, 1 punto, 2 cruz, 3 semi-cruz, 4 chevron, 5 aro+punto. */
+    public static final int HUD_ESTILOS = 6;
+
     public static int hudEstilo(Context c) {
         try {
             int v = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(CLAVE_HUD_ESTILO, 0);
-            return v < 0 ? 0 : (Math.min(v, 2));
+            return v < 0 ? 0 : (Math.min(v, HUD_ESTILOS - 1));
         } catch (Throwable t) {
             return 0;
         }
@@ -126,10 +132,67 @@ public class PanelService extends Service {
 
     public static void guardarHudEstilo(Context c, int estilo) {
         try {
-            int v = estilo < 0 ? 0 : Math.min(estilo, 2);
+            int v = estilo < 0 ? 0 : Math.min(estilo, HUD_ESTILOS - 1);
             c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                     .edit().putInt(CLAVE_HUD_ESTILO, v).apply();
         } catch (Throwable ignored) { }
+    }
+
+    /** Color de la mira (ARGB). Por defecto cian MACRA. */
+    public static int hudColor(Context c) {
+        try {
+            return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(CLAVE_HUD_COLOR, 0xFF2FD8FF);
+        } catch (Throwable t) {
+            return 0xFF2FD8FF;
+        }
+    }
+
+    public static void guardarHudColor(Context c, int color) {
+        try {
+            int rgb = color & 0x00FFFFFF;
+            c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .edit().putInt(CLAVE_HUD_COLOR, 0xFF000000 | rgb).apply();
+        } catch (Throwable ignored) { }
+    }
+
+    /** Tamano de la mira en porcentaje (60 a 160). */
+    public static int hudTam(Context c) {
+        try {
+            int v = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(CLAVE_HUD_TAM, 100);
+            return Math.max(60, Math.min(160, v));
+        } catch (Throwable t) {
+            return 100;
+        }
+    }
+
+    public static void guardarHudTam(Context c, int tam) {
+        try {
+            int v = Math.max(60, Math.min(160, tam));
+            c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .edit().putInt(CLAVE_HUD_TAM, v).apply();
+        } catch (Throwable ignored) { }
+    }
+
+    /** Opacidad de la mira en porcentaje (30 a 100). */
+    public static int hudOpac(Context c) {
+        try {
+            int v = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(CLAVE_HUD_OPAC, 90);
+            return Math.max(30, Math.min(100, v));
+        } catch (Throwable t) {
+            return 90;
+        }
+    }
+
+    public static void guardarHudOpac(Context c, int opac) {
+        try {
+            int v = Math.max(30, Math.min(100, opac));
+            c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .edit().putInt(CLAVE_HUD_OPAC, v).apply();
+        } catch (Throwable ignored) { }
+    }
+
+    private static String firmaHud(Context c) {
+        return hudEstilo(c) + "|" + hudColor(c) + "|" + hudTam(c) + "|" + hudOpac(c);
     }
 
     private int dp(float v) {
@@ -442,9 +505,10 @@ public class PanelService extends Service {
     private void mostrarHud() {
         if (hud != null || wm == null) return;
         hudEstiloActual = hudEstilo(this);
-        CrosshairView c = new CrosshairView(this, hudEstiloActual);
+        hudFirmaActual = firmaHud(this);
+        CrosshairView c = new CrosshairView(this, hudEstiloActual, hudColor(this), hudTam(this), hudOpac(this));
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                dp(34), dp(34),
+                dp(64), dp(64),
                 Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                         : WindowManager.LayoutParams.TYPE_PHONE,
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
@@ -469,6 +533,7 @@ public class PanelService extends Service {
         }
         hud = null;
         hudActivo = false;
+        hudFirmaActual = "";
         if (guardarPref) guardarHud(this, false);
         actualizarBtnHud();
     }
@@ -481,7 +546,7 @@ public class PanelService extends Service {
             try { mostrarHud(); } catch (Throwable ignored) { }
         } else if (!pref && hud != null) {
             quitarHud(false);
-        } else if (pref && hud != null && hudEstiloActual != hudEstilo(this)) {
+        } else if (pref && hud != null && !firmaHud(this).equals(hudFirmaActual)) {
             quitarHud(false);
             try { mostrarHud(); } catch (Throwable ignored) { }
         }
@@ -489,53 +554,92 @@ public class PanelService extends Service {
 
     private void actualizarBtnHud() {
         if (btnHud != null) {
-            String[] nombres = {"Aro", "Punto", "Cruz"};
+            String[] nombres = {"Aro", "Punto", "Cruz", "Semi-cruz", "Chevron", "Aro+punto"};
             int est = hudEstilo(this);
-            String nom = nombres[est < 0 ? 0 : Math.min(est, 2)];
+            String nom = nombres[est < 0 ? 0 : Math.min(est, HUD_ESTILOS - 1)];
             btnHud.setText(hudActivo
                     ? ("🎯 Mira flotante (" + nom + "): ENCENDIDA (tocar para apagar)")
                     : ("🎯 Mira flotante (" + nom + "): apagada (tocar para encender)"));
         }
     }
 
-    /** Mira flotante estilo Crosshair Studio: 0 = aro con marcas, 1 = punto, 2 = cruz. */
+    /** Mira flotante estilo Crosshair Studio MACRA: 6 formas, color, tamano y opacidad. */
     private static class CrosshairView extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final int estilo;
+        private final float esc;
 
-        CrosshairView(Context c, int estilo) {
+        CrosshairView(Context c, int estilo, int color, int tam, int opac) {
             super(c);
             this.estilo = estilo;
-            p.setColor(0xE62FD8FF);
-            p.setStrokeWidth(Math.max(2f, getResources().getDisplayMetrics().density * 1.8f));
-            p.setStyle(Paint.Style.STROKE);
-            if (estilo == 1) p.setStyle(Paint.Style.FILL);
+            this.esc = Math.max(0.6f, Math.min(1.6f, tam / 100f));
+            float dens = getResources().getDisplayMetrics().density;
+            int alfa = Math.round(255f * Math.max(0.3f, Math.min(1f, opac / 100f)));
+            p.setColor((color & 0x00FFFFFF) | (alfa << 24));
+            p.setStrokeWidth(Math.max(1.6f, dens * 1.7f * Math.min(1.25f, esc)));
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeJoin(Paint.Join.ROUND);
+            p.setStyle(estilo == 1 ? Paint.Style.FILL : Paint.Style.STROKE);
         }
 
         @Override
         protected void onDraw(Canvas cv) {
             float w = getWidth(), hgt = getHeight();
             float cx = w / 2f, cy = hgt / 2f;
-            if (estilo == 1) {
-                cv.drawCircle(cx, cy, Math.max(2.2f, w * 0.085f), p);
-                return;
+            float m = Math.min(w, hgt);
+            float R = Math.min(m * 0.44f, m * 0.36f * esc + m * 0.06f);
+            switch (estilo) {
+                case 1:
+                    cv.drawCircle(cx, cy, Math.max(2.2f, m * 0.085f * esc), p);
+                    return;
+                case 2: {
+                    float gap = R * 0.18f;
+                    cv.drawLine(cx - R, cy, cx - gap, cy, p);
+                    cv.drawLine(cx + gap, cy, cx + R, cy, p);
+                    cv.drawLine(cx, cy - R, cx, cy - gap, p);
+                    cv.drawLine(cx, cy + gap, cx, cy + R, p);
+                    return;
+                }
+                case 3: {
+                    float gap = R * 0.2f;
+                    cv.drawLine(cx - R, cy, cx - gap, cy, p);
+                    cv.drawLine(cx + gap, cy, cx + R, cy, p);
+                    cv.drawLine(cx, cy - gap, cx, cy - R, p);
+                    return;
+                }
+                case 4: {
+                    float R2 = R * 0.78f;
+                    cv.drawLine(cx - R2, cy + R2 * 0.45f, cx, cy - R2 * 0.45f, p);
+                    cv.drawLine(cx, cy - R2 * 0.45f, cx + R2, cy + R2 * 0.45f, p);
+                    Paint.Style antes = p.getStyle();
+                    p.setStyle(Paint.Style.FILL);
+                    cv.drawCircle(cx, cy + R2 * 0.02f, Math.max(1.6f, m * 0.045f * esc), p);
+                    p.setStyle(antes);
+                    return;
+                }
+                case 5: {
+                    float r = R * 0.72f;
+                    cv.drawCircle(cx, cy, r, p);
+                    Paint.Style antes = p.getStyle();
+                    p.setStyle(Paint.Style.FILL);
+                    cv.drawCircle(cx, cy, Math.max(1.8f, r * 0.16f), p);
+                    p.setStyle(antes);
+                    return;
+                }
+                default: {
+                    float r = R * 0.62f;
+                    float gap = r * 0.32f;
+                    cv.drawCircle(cx, cy, r, p);
+                    cv.drawLine(cx - r * 1.28f, cy, cx - gap, cy, p);
+                    cv.drawLine(cx + gap, cy, cx + r * 1.28f, cy, p);
+                    cv.drawLine(cx, cy - r * 1.28f, cx, cy - gap, p);
+                    cv.drawLine(cx, cy + gap, cx, cy + r * 1.28f, p);
+                    Paint.Style antes = p.getStyle();
+                    p.setStyle(Paint.Style.FILL);
+                    cv.drawCircle(cx, cy, Math.max(1.5f, r * 0.13f), p);
+                    p.setStyle(antes);
+                }
             }
-            if (estilo == 2) {
-                float d = Math.min(w, hgt) * 0.42f, gap = Math.min(w, hgt) * 0.08f;
-                p.setStyle(Paint.Style.STROKE);
-                cv.drawLine(cx - d, cy, cx - gap, cy, p);
-                cv.drawLine(cx + gap, cy, cx + d, cy, p);
-                cv.drawLine(cx, cy - d, cx, cy - gap, p);
-                cv.drawLine(cx, cy + gap, cx, cy + d, p);
-                return;
-            }
-            float r = Math.min(w, hgt) * 0.28f;
-            cv.drawCircle(cx, cy, r, p);
-            cv.drawLine(cx - r * 1.45f, cy, cx - r * 0.35f, cy, p);
-            cv.drawLine(cx + r * 0.35f, cy, cx + r * 1.45f, cy, p);
-            cv.drawLine(cx, cy - r * 1.45f, cx, cy - r * 0.35f, p);
-            cv.drawLine(cx, cy + r * 0.35f, cx, cy + r * 1.45f, p);
-            cv.drawCircle(cx, cy, Math.max(1.5f, r * 0.09f), p);
         }
     }
 
